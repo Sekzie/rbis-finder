@@ -436,7 +436,7 @@ public class RbisPlugin extends Plugin
 		return new ArrayList<>(out.values());
 	}
 
-	/** What to calculate an item with (charged, if it has charges), or null if it isn't gear. Client thread only. */
+	/** What to calculate an item with (charged, if it has charges), or null if it isn't gear for monsters. Client thread only. */
 	private Equip stats(int id)
 	{
 		Equip e = data.item(id);
@@ -444,7 +444,7 @@ public class RbisPlugin extends Plugin
 		{
 			e = newItem(id);
 		}
-		return e == null ? null : data.charged(e);
+		return e == null || e.pvpOnly() ? null : data.charged(e);
 	}
 
 	private boolean canWear(int itemId)
