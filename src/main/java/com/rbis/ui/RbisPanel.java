@@ -109,10 +109,10 @@ public class RbisPanel extends PluginPanel
 		}
 		swaps.addItem("Full (no limit)");
 		swaps.setSelectedIndex(3);
-		Ui.add(top, Ui.row("Switches", swaps, "The most items to click when changing from one style to another"));
-		Ui.add(top, Ui.row("Extra items", extras,
-			"Items for single rooms on top of that, like a salve amulet or a second weapon. A pickaxe for the Guardians doesn't count."));
-		Ui.add(top, Ui.row("Worth a slot (sec)", saving, "An item is only packed if it saves at least this many seconds over the raid"));
+		Ui.add(top, Ui.row("Max switches", swaps, "The most items to click when changing from one style to another. Fewer are used when that's just as good."));
+		Ui.add(top, Ui.row("Max extra items", extras,
+			"The most items for single rooms on top of that, like a salve amulet or a second weapon. A pickaxe for the Guardians doesn't count."));
+		Ui.add(top, Ui.row("Worth a slot (sec)", saving, "Every item you carry, switches included, has to save at least this many seconds over the raid. Higher means fewer items but slower kills."));
 		Ui.add(top, Ui.row("Potions", boost, "Auto: overloads in Chambers, smelling salts in Tombs, your own potions in Theatre"));
 		Ui.add(top, Ui.row("Spellbook", book, "Spells to choose from. Powered staves work on any."));
 		top.add(overrideSection);
