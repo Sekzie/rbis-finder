@@ -1,5 +1,6 @@
 package com.rbis;
 
+import com.rbis.calc.P2Warden;
 import com.rbis.calc.RaidPlanner;
 import com.rbis.calc.RaidType;
 import java.util.HashSet;
@@ -41,6 +42,7 @@ public final class RaidRequest
 	public int party = 1;
 	public int invocation = 300;
 	public int pathLevel;
+	public P2Warden warden = P2Warden.ELIDINIS;
 	/** Names of the rooms left out. */
 	public final Set<String> skippedRooms = new HashSet<>();
 	public Boost boost = Boost.AUTO;

@@ -11,6 +11,7 @@ import com.bisfinder.calc.Loadout;
 import com.bisfinder.calc.Optimizer.Group;
 import com.bisfinder.calc.Slots;
 import com.rbis.calc.Fight;
+import com.rbis.calc.P2Warden;
 import com.rbis.calc.RaidPlan;
 import com.rbis.calc.RaidPlanner;
 import com.rbis.calc.RaidType;
@@ -175,7 +176,7 @@ public class RaidPlannerTest
 	public void challengeModeRoomsAreInOrder()
 	{
 		List<String> names = new ArrayList<>();
-		TestGear.RAIDS.rooms(RaidType.COX_CM, 1).forEach(r -> names.add(r.name));
+		TestGear.RAIDS.rooms(RaidType.COX_CM, 1, P2Warden.ELIDINIS).forEach(r -> names.add(r.name));
 		assertEquals(Arrays.asList("Tekton", "Ice demon", "Lizardman shamans", "Vanguards", "Vespula (portal)", "Tightrope", "Guardians",
 			"Vasa Nistirio", "Skeletal Mystics", "Muttadiles", "Great Olm"), names);
 	}
@@ -269,6 +270,30 @@ public class RaidPlannerTest
 		p.kills.forEach(k -> assertEquals("Elite void top", k.loadout.get(Slots.BODY).name()));
 	}
 
+	/** Elidinis' Warden swaps its prayer between downs; Tumeken's always blocks magic. Neither can be meleed. */
+	@Test
+	public void phaseTwoWardenIsHitThroughItsPrayers() throws Exception
+	{
+		for (P2Warden w : P2Warden.values())
+		{
+			RaidPlan p = plan(mid(), TestGear.fights(RaidType.TOA, 2, w), options(4, 2));
+			assertTrue(p.impossible.isEmpty());
+			double downs = 0;
+			for (RaidPlan.Kill k : p.kills)
+			{
+				if (k.fight.part.name.startsWith("Warden P2"))
+				{
+					downs += k.fight.part.count;
+					assertEquals(k.fight.part.name.contains("missiles") ? Group.MAGIC : Group.RANGED, k.group);
+				}
+			}
+			assertEquals(3, downs, 0);
+			assertEquals(w == P2Warden.ELIDINIS, p.kill("The Wardens", "Warden P2 (praying missiles)") != null);
+			// the other one is fought in phase 3
+			assertTrue(p.kill("The Wardens", "Warden P3").fight.part.monster.n.startsWith(w == P2Warden.ELIDINIS ? "Tumeken" : "Elidinis"));
+		}
+	}
+
 	@Test
 	public void carriedGearMatchesThePlan() throws Exception
 	{
@@ -281,6 +306,6 @@ public class RaidPlannerTest
 
 		RaidPlan worse = RaidPlanner.evaluate(TestGear.gear("Osmumten's fang", "Barrows gloves"), TestGear.player(), fights, null, null,
 			TestGear.provided(), POOL);
-		assertTrue(worse.impossible.stream().anyMatch(f -> f.part.name.equals("Warden P2")));
+		assertTrue(worse.impossible.stream().anyMatch(f -> f.part.name.startsWith("Warden P2")));
 	}
 }

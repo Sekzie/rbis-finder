@@ -8,6 +8,7 @@ import com.bisfinder.calc.Gear;
 import com.bisfinder.calc.Optimizer.Group;
 import com.bisfinder.ui.EquipmentGrid;
 import com.rbis.calc.Fight;
+import com.rbis.calc.P2Warden;
 import com.rbis.calc.RaidPart;
 import com.rbis.calc.RaidPlan;
 import com.rbis.calc.RaidPlanner;
@@ -118,7 +119,7 @@ public class PanelTest
 				ui(() -> FakeGame.press(panel, read ? "Read My Gear" : "Find Raid Setup"));
 				assertEquals(t, asked.raid);
 				answer();
-				for (RaidRoom r : TestGear.RAIDS.rooms(t, 1))
+				for (RaidRoom r : TestGear.RAIDS.rooms(t, 1, P2Warden.ELIDINIS))
 				{
 					for (RaidPart p : r.parts)
 					{

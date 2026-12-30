@@ -23,8 +23,8 @@ public final class Raids
 		this.data = data;
 	}
 
-	/** The rooms of a raid for this many players. */
-	public List<RaidRoom> rooms(RaidType type, int party)
+	/** The rooms of a raid for this many players. {@code warden} only matters in the Tombs. */
+	public List<RaidRoom> rooms(RaidType type, int party, P2Warden warden)
 	{
 		if (type.cox())
 		{
@@ -34,7 +34,7 @@ public final class Raids
 		{
 			return tob(type, party);
 		}
-		return toa();
+		return toa(warden);
 	}
 
 	private List<RaidRoom> cox(int ps)
@@ -114,7 +114,7 @@ public final class Raids
 		return r;
 	}
 
-	private List<RaidRoom> toa()
+	private List<RaidRoom> toa(P2Warden warden)
 	{
 		List<RaidRoom> r = new ArrayList<>();
 		r.add(new RaidRoom("Path of Apmeken", "The baboon waves, following the wiki's solo wave table. Each kind is weak to one style, which always hits its max.", false,
@@ -143,13 +143,30 @@ public final class Raids
 		r.add(new RaidRoom("Zebak", "Enraged for the last quarter of his health.", false,
 			new RaidPart("Zebak", monster(11730, "Normal"), 0.75).boss(),
 			new RaidPart("Zebak (enraged)", monster(11732, "Enraged"), 0.25)));
-		r.add(new RaidRoom("The Wardens", "Obelisk, three downs of the phase 2 Warden (it blocks melee), the core (takes five times damage, "
-			+ "melee always hits its max), then phase 3 with every skull set cleared.", false,
-			new RaidPart("Obelisk", monster(11751, ""), 1).boss(),
-			new RaidPart("Warden P2", monster(11756, "Active"), 3, RANGED, MAGIC),
-			new RaidPart("Warden's core", monster(11758, "Core-ejected"), 0.2),
-			new RaidPart("Warden P3", monster(11762, "Damaged"), 0.74).boss(),
-			new RaidPart("Warden P3 (enraged)", monster(11762, "Enraged"), 0.25)));
+		boolean elidinis = warden == P2Warden.ELIDINIS;
+		List<RaidPart> wardens = new ArrayList<>();
+		wardens.add(new RaidPart("Obelisk", monster(11751, ""), 1).boss());
+		if (elidinis)
+		{
+			// three downs, swapping prayer after each one: missiles, magic, missiles
+			Monster active = monster(11753, "Active");
+			wardens.add(new RaidPart("Warden P2 (praying missiles)", active, 2, MAGIC));
+			wardens.add(new RaidPart("Warden P2 (praying magic)", active, 1, RANGED));
+		}
+		else
+		{
+			wardens.add(new RaidPart("Warden P2 (praying magic)", monster(11756, "Active"), 3, RANGED));
+		}
+		wardens.add(new RaidPart("Warden's core", monster(elidinis ? 11755 : 11758, "Core-ejected"), 0.2));
+		// the other Warden comes back for the last phase, without protection prayers
+		int last = elidinis ? 11762 : 11761;
+		wardens.add(new RaidPart("Warden P3", monster(last, "Damaged"), 0.74).boss());
+		wardens.add(new RaidPart("Warden P3 (enraged)", monster(last, "Enraged"), 0.25));
+		r.add(new RaidRoom("The Wardens", "Obelisk, then three downs of the phase 2 Warden. " + (elidinis
+			? "Elidinis' Warden always blocks melee and swaps between blocking ranged and magic after each down: use magic, ranged, then magic. "
+			: "Tumeken's Warden blocks melee and magic: use ranged. ")
+			+ "The core takes five times damage and melee always hits its max. Phase 3 has no prayers, and assumes every skull set is cleared.",
+			false, wardens.toArray(new RaidPart[0])));
 		return r;
 	}
 

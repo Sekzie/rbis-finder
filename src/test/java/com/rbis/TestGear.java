@@ -7,6 +7,7 @@ import com.bisfinder.data.Equip;
 import com.bisfinder.data.GameData;
 import com.google.gson.Gson;
 import com.rbis.calc.Fight;
+import com.rbis.calc.P2Warden;
 import com.rbis.calc.RaidPart;
 import com.rbis.calc.RaidPlan;
 import com.rbis.calc.RaidRoom;
@@ -105,13 +106,18 @@ final class TestGear
 
 	static List<Fight> fights(RaidType type, int party, String... skip)
 	{
+		return fights(type, party, P2Warden.ELIDINIS, skip);
+	}
+
+	static List<Fight> fights(RaidType type, int party, P2Warden warden, String... skip)
+	{
 		Target.Raid raid = new Target.Raid();
 		raid.partySize = party;
 		raid.toaInvocation = 300;
 		raid.toaPathLevel = 1;
 		raid.coxChallengeMode = type == RaidType.COX_CM;
 		List<Fight> out = new ArrayList<>();
-		for (RaidRoom r : RAIDS.rooms(type, party))
+		for (RaidRoom r : RAIDS.rooms(type, party, warden))
 		{
 			if (java.util.Arrays.asList(skip).contains(r.name))
 			{

@@ -4,6 +4,7 @@ import com.bisfinder.calc.Gear;
 import com.bisfinder.calc.Spell;
 import com.rbis.RaidRequest;
 import com.rbis.RbisConfig;
+import com.rbis.calc.P2Warden;
 import com.rbis.calc.RaidPlan;
 import com.rbis.calc.RaidPlanner;
 import com.rbis.calc.RaidType;
@@ -46,6 +47,7 @@ public class RbisPanel extends PluginPanel
 	private final JSpinner party = new JSpinner(new SpinnerNumberModel(1, 1, 100, 1));
 	private final JSpinner invocation = new JSpinner(new SpinnerNumberModel(300, 0, 600, 5));
 	private final JSpinner pathLevel = new JSpinner(new SpinnerNumberModel(0, 0, 6, 1));
+	private final JComboBox<P2Warden> warden = new JComboBox<>(P2Warden.values());
 	private final JPanel toaRows = Ui.column();
 	private final JComboBox<String> swaps = new JComboBox<>();
 	private final JSpinner extras = new JSpinner(new SpinnerNumberModel(3, 0, 10, 1));
@@ -103,6 +105,7 @@ public class RbisPanel extends PluginPanel
 		Ui.add(top, Ui.row("Team size", party, "Boss health scales with this. Your team is assumed to hit as hard as you do."));
 		Ui.add(toaRows, Ui.row("Invocation", invocation, "Raid level"));
 		Ui.add(toaRows, Ui.row("Path level", pathLevel, "How many paths were done before each boss (0 to 6)"));
+		Ui.add(toaRows, Ui.row("P2 Warden", warden, "The Warden you power up for phase 2. Elidinis needs magic and ranged in turn, Tumeken only ranged."));
 		top.add(toaRows);
 		toaRows.setAlignmentX(LEFT_ALIGNMENT);
 		swaps.addItem("1-way (weapon only)");
@@ -171,6 +174,7 @@ public class RbisPanel extends PluginPanel
 		party.addChangeListener(e -> changed());
 		invocation.addChangeListener(e -> changed());
 		pathLevel.addChangeListener(e -> changed());
+		warden.addActionListener(e -> changed());
 		swaps.addActionListener(e -> changed());
 		extras.addChangeListener(e -> changed());
 		saving.addChangeListener(e -> changed());
@@ -206,6 +210,7 @@ public class RbisPanel extends PluginPanel
 			party.setValue(number(p, "party", 1));
 			invocation.setValue(number(p, "invocation", 300));
 			pathLevel.setValue(number(p, "path", 0));
+			warden.setSelectedItem(P2Warden.valueOf(p.getProperty("warden", "ELIDINIS")));
 			swaps.setSelectedIndex(number(p, "swaps", 3));
 			extras.setValue(number(p, "extras", 3));
 			saving.setValue(number(p, "saving", 3));
@@ -249,6 +254,7 @@ public class RbisPanel extends PluginPanel
 		p.setProperty("party", party.getValue().toString());
 		p.setProperty("invocation", invocation.getValue().toString());
 		p.setProperty("path", pathLevel.getValue().toString());
+		p.setProperty("warden", ((P2Warden) warden.getSelectedItem()).name());
 		p.setProperty("swaps", String.valueOf(swaps.getSelectedIndex()));
 		p.setProperty("extras", extras.getValue().toString());
 		p.setProperty("saving", saving.getValue().toString());
@@ -317,7 +323,7 @@ public class RbisPanel extends PluginPanel
 	private void refreshMonsters()
 	{
 		RaidType t = type();
-		monsters.show(raids.rooms(t, (int) party.getValue()), skipped.get(t), t.orderNote, shown, open, "Working it out...");
+		monsters.show(raids.rooms(t, (int) party.getValue(), (P2Warden) warden.getSelectedItem()), skipped.get(t), t.orderNote, shown, open, "Working it out...");
 		onShow.accept(shown, MonsterList.fight(shown, open));
 		revalidate();
 		repaint();
@@ -362,6 +368,7 @@ public class RbisPanel extends PluginPanel
 		q.party = (int) party.getValue();
 		q.invocation = (int) invocation.getValue();
 		q.pathLevel = (int) pathLevel.getValue();
+		q.warden = (P2Warden) warden.getSelectedItem();
 		q.skippedRooms.addAll(skipped.get(q.raid));
 		q.boost = (RaidRequest.Boost) boost.getSelectedItem();
 		int s = swaps.getSelectedIndex();
@@ -371,7 +378,7 @@ public class RbisPanel extends PluginPanel
 		q.options.book = book.getSelectedIndex() == 0 ? null : Spell.Book.valueOf(((String) book.getSelectedItem()).toUpperCase());
 		overrides.apply(q.options);
 		q.readGear = readGear;
-		if (raids.rooms(q.raid, q.party).stream().allMatch(r -> q.skippedRooms.contains(r.name)))
+		if (raids.rooms(q.raid, q.party, q.warden).stream().allMatch(r -> q.skippedRooms.contains(r.name)))
 		{
 			setStatus("Tick at least one room.");
 			return;
