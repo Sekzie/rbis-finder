@@ -310,7 +310,7 @@ public class PanelTest
 	{
 		ui(() ->
 		{
-			panel.initState("raid=TOA\nskip.TOA=Path of Apmeken (Baba)|Kephri|Akkha|Zebak\n", s -> { });
+			panel.initState("raid=TOA\nskip.TOA=Baba (And Baboons)|Kephri|Akkha|Zebak\n", s -> { });
 			FakeGame.press(panel, "Find Raid Setup");
 		});
 		assertEquals(2, asked.options.maxSpecs);
@@ -335,7 +335,7 @@ public class PanelTest
 		ui(() -> panel.initState("raid=TOA\n", s -> { }));
 		List<JCheckBox> ticks = FakeGame.all(panel, JCheckBox.class, c -> "Count this room".equals(c.getToolTipText()));
 		assertEquals(5, ticks.size()); // Apmeken with Ba-Ba, Kephri, Akkha, Zebak and the Wardens
-		assertEquals(1, FakeGame.all(panel, JLabel.class, l -> l.getText() != null && l.getText().endsWith("Path of Apmeken (Baba)")).size());
+		assertEquals(1, FakeGame.all(panel, JLabel.class, l -> l.getText() != null && l.getText().endsWith("Baba (And Baboons)")).size());
 		assertEquals(0, FakeGame.all(panel, JLabel.class, l -> l.getText() != null && l.getText().endsWith("Akkha's shadows")).size());
 		ui(() ->
 		{
