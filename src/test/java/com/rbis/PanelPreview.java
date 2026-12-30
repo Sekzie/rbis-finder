@@ -43,6 +43,9 @@ public class PanelPreview
 			p[0].setStatus("Bank loaded: 1050 items.");
 		});
 		shot(p[0], args[1], "start");
+		SwingUtilities.invokeAndWait(() -> FakeGame.press(p[0], "Outlines: on  ▸"));
+		shot(p[0], args[1], "outlines");
+		SwingUtilities.invokeAndWait(() -> FakeGame.press(p[0], "Outlines: on  ▾"));
 		SwingUtilities.invokeAndWait(() -> FakeGame.click(p[0], args.length > 2 ? args[2] : "Vasa Nistirio"));
 		for (boolean read : new boolean[]{false, true})
 		{

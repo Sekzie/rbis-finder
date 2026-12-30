@@ -3,6 +3,7 @@ package com.rbis.ui;
 import com.bisfinder.calc.Gear;
 import com.bisfinder.calc.Spell;
 import com.rbis.RaidRequest;
+import com.rbis.RbisConfig;
 import com.rbis.calc.RaidPlan;
 import com.rbis.calc.RaidPlanner;
 import com.rbis.calc.RaidType;
@@ -53,6 +54,8 @@ public class RbisPanel extends PluginPanel
 	private final JComboBox<String> book = new JComboBox<>(new String[]{"Best", "Standard", "Ancient", "Arceuus"});
 	private final OverridesPanel overrides = new OverridesPanel();
 	private final Section overrideSection = new Section("Overrides", overrides, false);
+	private final OutlinesPanel outlines = new OutlinesPanel();
+	private final Section outlineSection = new Section("Outlines", outlines, false);
 	private final JButton find = new JButton("Find Raid Setup");
 	private final JButton read = new JButton("Read My Gear");
 	private final JLabel status = Ui.text("Open your bank once so RBIS knows what you own.");
@@ -117,6 +120,9 @@ public class RbisPanel extends PluginPanel
 		Ui.add(top, Ui.row("Spellbook", book, "Spells to choose from. Powered staves work on any."));
 		top.add(overrideSection);
 		overrideSection.setAlignmentX(LEFT_ALIGNMENT);
+		top.add(outlineSection);
+		outlineSection.setAlignmentX(LEFT_ALIGNMENT);
+		outlines.setOnRefresh(on -> outlineSection.setNote(on ? "on" : "off"));
 
 		find.setFont(FontManager.getRunescapeBoldFont());
 		find.setBackground(ColorScheme.BRAND_ORANGE);
@@ -173,6 +179,18 @@ public class RbisPanel extends PluginPanel
 		overrides.setOnChange(this::changed);
 		raidChanged();
 		showTab();
+	}
+
+	/** Connects the outline choices to the plugin's settings. {@code save} stores one setting by its key. */
+	public void initOutlines(RbisConfig config, BiConsumer<String, Object> save, OutlinesPanel.Picker picker)
+	{
+		outlines.init(config, save, picker);
+	}
+
+	/** The outline settings were changed somewhere else. */
+	public void refreshOutlines()
+	{
+		outlines.refresh();
 	}
 
 	/** Fills the panel in as it was left, and saves every later change. */

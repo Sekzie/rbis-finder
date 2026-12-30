@@ -14,6 +14,7 @@ import com.rbis.calc.RaidType;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
+import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.lang.reflect.Field;
 import java.util.Arrays;
@@ -154,11 +155,11 @@ public class SwitchHighlightsTest
 		d.setColor(Color.GRAY);
 		d.fillRect(0, 10, 30, 10);
 		d.dispose();
-		int red = Color.RED.getRGB();
-		int blue = Color.BLUE.getRGB();
+		int red = Color.ORANGE.getRGB();
+		int blue = Color.CYAN.getRGB();
 		for (int thick = 1; thick <= 4; thick++)
 		{
-			BufferedImage out = SwitchOverlay.outline(item, EnumSet.of(Group.MELEE, Group.MAGIC), thick);
+			BufferedImage out = SwitchOverlay.outline(item, new Color[]{Color.ORANGE, Color.CYAN}, thick);
 			int row = thick + 15;
 			int above = thick + 9;
 			assertEquals("left of the picture too", red, out.getRGB(0, row));
@@ -173,6 +174,31 @@ public class SwitchHighlightsTest
 		}
 	}
 
+	/** New colours and thickness show on items that were already outlined. */
+	@Test
+	public void outlinesFollowTheSettings()
+	{
+		RaidPlan.Kill guardian = plan.kill("Guardians", "Guardian");
+		String pickaxe = guardian.loadout.weapon().name();
+		BufferedImage item = new BufferedImage(36, 32, BufferedImage.TYPE_INT_ARGB);
+		item.setRGB(18, 16, -1);
+		Color[] color = {Color.RED};
+		int[] thick = {1};
+		SwitchOverlay overlay = new SwitchOverlay(shown(guardian), id -> pickaxe, id -> item, g -> color[0], () -> thick[0]);
+		for (Color c : new Color[]{Color.RED, Color.PINK})
+		{
+			for (int t = 1; t <= 4; t++)
+			{
+				color[0] = c;
+				thick[0] = t;
+				BufferedImage screen = new BufferedImage(60, 60, BufferedImage.TYPE_INT_ARGB);
+				overlay.renderItemOverlay(screen.createGraphics(), 1, new WidgetItem(1, 1, new Rectangle(10, 10, 36, 32), null, null));
+				assertEquals(c.getRGB(), screen.getRGB(28, 26 - t));
+				assertEquals(0, screen.getRGB(28, 26 - t - 1));
+			}
+		}
+	}
+
 	/** RuneLite's own Inventory Tags uses the default priority; whatever is sorted later is drawn on top. */
 	@Test
 	@SuppressWarnings("unchecked")
@@ -180,7 +206,7 @@ public class SwitchHighlightsTest
 	{
 		Field f = OverlayManager.class.getDeclaredField("OVERLAY_COMPARATOR");
 		f.setAccessible(true);
-		Overlay ours = new SwitchOverlay(new SwitchHighlights(), id -> "", id -> null, () -> 2);
+		Overlay ours = new SwitchOverlay(new SwitchHighlights(), id -> "", id -> null, g -> Color.RED, () -> 2);
 		Overlay tags = new WidgetItemOverlay()
 		{
 			@Override

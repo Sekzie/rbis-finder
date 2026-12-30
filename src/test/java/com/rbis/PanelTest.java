@@ -14,16 +14,21 @@ import com.rbis.calc.RaidPlanner;
 import com.rbis.calc.RaidRoom;
 import com.rbis.calc.RaidType;
 import com.rbis.ui.RbisPanel;
+import java.awt.Color;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JSpinner;
+import javax.swing.JToggleButton;
 import javax.swing.SwingUtilities;
 import net.runelite.client.game.ItemManager;
 import net.runelite.client.game.SpriteManager;
@@ -240,5 +245,50 @@ public class PanelTest
 			}
 			assertTrue(monster, last > 0 && grid > last);
 		}
+	}
+
+	/** The panel's outline choices are the plugin's settings, and follow them when they're changed on the settings page. */
+	@Test
+	public void outlineChoicesAreSaved() throws Exception
+	{
+		Map<String, Object> set = new HashMap<>();
+		RbisConfig config = new RbisConfig()
+		{
+			@Override
+			public boolean highlightSwitches()
+			{
+				return (boolean) set.getOrDefault("highlightSwitches", true);
+			}
+
+			@Override
+			public Color rangedColor()
+			{
+				return (Color) set.getOrDefault("rangedColor", Color.GREEN);
+			}
+		};
+		ui(() ->
+		{
+			panel.initOutlines(config, set::put, (button, now, title, chosen) ->
+			{
+				assertEquals(Color.GREEN, now);
+				chosen.accept(Color.PINK);
+			});
+			assertTrue("opening the panel changes nothing", set.isEmpty());
+			JButton ranged = FakeGame.all(panel, JButton.class, b -> (Group.RANGED + " colour").equals(b.getName())).get(0);
+			ranged.doClick();
+			assertEquals(Collections.singletonMap("rangedColor", Color.PINK), set);
+			assertEquals(Color.PINK, ranged.getBackground());
+			FakeGame.press(panel, "Reset colours");
+			assertEquals(Color.GREEN, set.get("rangedColor"));
+			assertEquals(Color.RED, set.get("meleeColor"));
+			FakeGame.press(panel, "Outline gear in the inventory");
+			assertEquals(false, set.get("highlightSwitches"));
+			assertEquals(1, FakeGame.all(panel, JToggleButton.class, b -> b.getText().startsWith("Outlines: off")).size());
+			set.put("highlightSwitches", true);
+			set.put("rangedColor", Color.WHITE);
+			panel.refreshOutlines();
+			assertEquals(Color.WHITE, ranged.getBackground());
+			assertEquals(1, FakeGame.all(panel, JToggleButton.class, b -> b.getText().startsWith("Outlines: on")).size());
+		});
 	}
 }

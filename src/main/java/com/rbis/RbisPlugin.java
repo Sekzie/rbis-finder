@@ -17,6 +17,7 @@ import com.rbis.calc.RaidType;
 import com.rbis.calc.Raids;
 import com.rbis.ui.RbisPanel;
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
@@ -33,6 +34,7 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import javax.inject.Inject;
 import javax.swing.SwingUtilities;
@@ -75,6 +77,8 @@ import net.runelite.client.plugins.banktags.BankTagsService;
 import net.runelite.client.plugins.banktags.TagManager;
 import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.NavigationButton;
+import net.runelite.client.ui.components.colorpicker.ColorPickerManager;
+import net.runelite.client.ui.components.colorpicker.RuneliteColorPicker;
 import net.runelite.client.ui.overlay.OverlayManager;
 
 /**
@@ -138,6 +142,9 @@ public class RbisPlugin extends Plugin
 	@Inject
 	private OverlayManager overlayManager;
 
+	@Inject
+	private ColorPickerManager colorPickerManager;
+
 	private GameData data;
 	private Raids raids;
 	/** Weapons a raid hands out itself, by name. */
@@ -178,8 +185,9 @@ public class RbisPlugin extends Plugin
 		pool = Executors.newFixedThreadPool(Math.max(2, Math.min(10, Runtime.getRuntime().availableProcessors() - 2)), r -> daemon(r, "rbis-search"));
 		panel = new RbisPanel(raids, itemManager, spriteManager, version(), this::run, this::showInBank);
 		panel.initState(config.panelState(), s -> configManager.setConfiguration(RbisConfig.GROUP, "panelState", s));
+		panel.initOutlines(config, (key, value) -> configManager.setConfiguration(RbisConfig.GROUP, key, value), this::pickColor);
 		panel.setOnShow((p, k) -> clientThread.invokeLater(() -> highlights.show(p, k)));
-		overlay = new SwitchOverlay(highlights, this::gearName, this::picture, config::outlineThickness);
+		overlay = new SwitchOverlay(highlights, this::gearName, this::picture, g -> RbisConfig.color(config, g), config::outlineThickness);
 		if (config.highlightSwitches())
 		{
 			overlayManager.add(overlay);
@@ -255,6 +263,10 @@ public class RbisPlugin extends Plugin
 	@Subscribe
 	public void onConfigChanged(ConfigChanged event)
 	{
+		if (RbisConfig.GROUP.equals(event.getGroup()) && !"panelState".equals(event.getKey()))
+		{
+			SwingUtilities.invokeLater(panel::refreshOutlines);
+		}
 		if (RbisConfig.GROUP.equals(event.getGroup()) && "highlightSwitches".equals(event.getKey()))
 		{
 			overlayManager.remove(overlay);
@@ -263,6 +275,16 @@ public class RbisPlugin extends Plugin
 				overlayManager.add(overlay);
 			}
 		}
+	}
+
+	/** RuneLite's colour picker, with every colour tried shown on the items straight away. */
+	private void pickColor(Component button, Color now, String title, Consumer<Color> chosen)
+	{
+		RuneliteColorPicker picker = colorPickerManager.create(button, now, title, true);
+		picker.setLocationRelativeTo(button);
+		picker.setOnColorChange(chosen);
+		picker.setOnClose(chosen);
+		picker.setVisible(true);
 	}
 
 	/** The plain name of an item, the same whatever its charges, or "" when it isn't gear. Client thread only. */
