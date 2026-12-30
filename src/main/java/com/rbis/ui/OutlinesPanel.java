@@ -13,6 +13,7 @@ import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JSpinner;
 import javax.swing.SpinnerNumberModel;
@@ -54,9 +55,9 @@ public class OutlinesPanel extends JPanel
 			b.setFocusPainted(false);
 			b.addActionListener(e -> picker.pick(b, RbisConfig.color(config, g), g.label + " outline", c -> save(RbisConfig.colorKey(g), c)));
 			colors.put(g, b);
-			Ui.add(rows, Ui.row(g.label, b, "Click to pick the outline's colour"));
+			Ui.add(rows, row(g.label, b, "Click to pick the outline's colour"));
 		}
-		Ui.add(rows, Ui.row("Thickness", thickness, "How thick the outlines are, in pixels"));
+		Ui.add(rows, row("Thickness", thickness, "How thick the outlines are, in pixels"));
 		thickness.addChangeListener(e -> save("outlineThickness", thickness.getValue()));
 		reset.setFont(Ui.small());
 		reset.setToolTipText("Back to red, green and blue");
@@ -70,6 +71,16 @@ public class OutlinesPanel extends JPanel
 		Ui.add(rows, reset);
 		setLayout(new BorderLayout());
 		add(rows);
+	}
+
+	/** A row whose label is as wide as the longest one here, so the controls line up. */
+	private static JPanel row(String label, JComponent control, String tooltip)
+	{
+		JPanel row = Ui.row(label, control, tooltip);
+		Component name = ((BorderLayout) row.getLayout()).getLayoutComponent(BorderLayout.WEST);
+		int width = name.getFontMetrics(name.getFont()).stringWidth("Thickness") + 2;
+		name.setPreferredSize(new Dimension(width, name.getPreferredSize().height));
+		return row;
 	}
 
 	/** @param save stores one setting by its key */
