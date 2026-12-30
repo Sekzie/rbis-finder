@@ -267,6 +267,10 @@ class PlanView
 		{
 			return hp + " shared by all his forms, " + Ui.time(k.seconds) + " on this one" + share;
 		}
+		if (part.downs)
+		{
+			return hp + " per down, " + Ui.time(k.seconds) + " in all if it takes three downs" + share;
+		}
 		return hp + (part.count > 1 ? " each, " + (int) part.count + " of them: " + Ui.time(k.seconds) + " in all"
 			: part.count < 1 ? ", " + Math.round(part.count * 100) + "% of it here: " + Ui.time(k.seconds) : ": " + Ui.time(k.seconds)) + share;
 	}

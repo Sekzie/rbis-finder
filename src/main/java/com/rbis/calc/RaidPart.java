@@ -21,6 +21,9 @@ public final class RaidPart
 	/** A boss worth a special attack. */
 	public boolean boss;
 
+	/** Fought once per down, and how many downs it takes varies: the count is only an estimate, so it isn't listed. */
+	public boolean downs;
+
 	RaidPart(String name, Monster monster, double count, Group... styles)
 	{
 		this.name = name;
@@ -38,6 +41,12 @@ public final class RaidPart
 	RaidPart tool(String weapon)
 	{
 		this.tool = weapon;
+		return this;
+	}
+
+	RaidPart downs()
+	{
+		this.downs = true;
 		return this;
 	}
 

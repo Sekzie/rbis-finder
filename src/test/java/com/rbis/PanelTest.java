@@ -292,4 +292,16 @@ public class PanelTest
 			assertEquals(1, FakeGame.all(panel, JToggleButton.class, b -> b.getText().startsWith("Outlines: on")).size());
 		});
 	}
+
+	/** How many downs the Warden takes varies, so the list doesn't give a number. */
+	@Test
+	public void wardenDownsAreNotCounted() throws Exception
+	{
+		ui(() ->
+		{
+			panel.initState("raid=TOA\n", s -> { });
+			assertEquals(2, FakeGame.all(panel, JLabel.class, l -> l.getText() != null && l.getText().matches(". Warden P2 \\(praying \\w+\\)")).size());
+			assertEquals(1, FakeGame.all(panel, JLabel.class, l -> l.getText() != null && l.getText().endsWith("Akkha's Shadow x4")).size());
+		});
+	}
 }

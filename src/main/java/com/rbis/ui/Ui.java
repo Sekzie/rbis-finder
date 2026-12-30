@@ -36,7 +36,7 @@ final class Ui
 	/** " x3" when there are several of a monster, else nothing. */
 	static String count(RaidRoom room, RaidPart part)
 	{
-		return part.count > 1 && !room.timeShared ? " x" + (int) part.count : "";
+		return part.count > 1 && !part.downs && !room.timeShared ? " x" + (int) part.count : "";
 	}
 
 	static Font small()
