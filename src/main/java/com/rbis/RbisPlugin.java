@@ -547,7 +547,7 @@ public class RbisPlugin extends Plugin
 			List<Fight> fights = new ArrayList<>();
 			for (RaidRoom r : raids.rooms(q.raid, q.party, q.warden))
 			{
-				if (!q.skippedRooms.contains(r.place))
+				if (!q.skippedRooms.contains(r.heading))
 				{
 					for (RaidPart part : r.parts)
 					{

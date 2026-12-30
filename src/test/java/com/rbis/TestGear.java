@@ -119,7 +119,7 @@ final class TestGear
 		List<Fight> out = new ArrayList<>();
 		for (RaidRoom r : RAIDS.rooms(type, party, warden))
 		{
-			if (java.util.Arrays.asList(skip).contains(r.place))
+			if (java.util.Arrays.asList(skip).contains(r.heading))
 			{
 				continue;
 			}

@@ -15,6 +15,8 @@ public final class Raids
 	private static final Group MELEE = Group.MELEE;
 	private static final Group RANGED = Group.RANGED;
 	private static final Group MAGIC = Group.MAGIC;
+	/** The path and its boss: you can't do one without the other. */
+	private static final String APMEKEN = "Path of Apmeken (Baba)";
 
 	private final GameData data;
 
@@ -123,9 +125,9 @@ public final class Raids
 			new RaidPart("Baboon Thrower", monster(11713, "Level 68"), 5),
 			new RaidPart("Baboon Mage", monster(11714, "Level 68"), 4),
 			new RaidPart("Baboon Shaman", monster(11715, ""), 5),
-			new RaidPart("Cursed Baboon", monster(11717, ""), 4)));
+			new RaidPart("Cursed Baboon", monster(11717, ""), 4)).under(APMEKEN));
 		r.add(new RaidRoom("Ba-Ba", "Without the boulder phases.", false,
-			new RaidPart("Ba-Ba", monster(11778, ""), 1).boss()));
+			new RaidPart("Ba-Ba", monster(11778, ""), 1).boss()).under(APMEKEN));
 		r.add(new RaidRoom("Kephri", "Three shields, one of each big scarab, then her own health bar. Swarms aren't counted.", false,
 			new RaidPart("Kephri (shielded)", monster(11719, "Shielded"), 3).boss(),
 			new RaidPart("Soldier Scarab", monster(11724, ""), 1),

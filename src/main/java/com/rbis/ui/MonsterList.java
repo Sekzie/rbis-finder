@@ -66,15 +66,15 @@ class MonsterList extends JPanel
 		String openRoom = null;
 		for (int from = 0, to; from < rooms.size(); from = to)
 		{
-			// one fight can be split over several entries (Akkha and his shadows): they share a heading and a tick
-			String place = rooms.get(from).place;
+			// what can't be done apart (Akkha and his shadows, a path and its boss) shares a heading and a tick
+			String heading = rooms.get(from).heading;
 			to = from + 1;
-			while (to < rooms.size() && rooms.get(to).place.equals(place))
+			while (to < rooms.size() && rooms.get(to).heading.equals(heading))
 			{
 				to++;
 			}
 			List<RaidRoom> here = rooms.subList(from, to);
-			boolean on = !skipped.contains(place);
+			boolean on = !skipped.contains(heading);
 			boolean single = here.size() == 1 && here.get(0).parts.size() == 1;
 			JComponent below = null;
 			double sum = 0;
@@ -90,24 +90,24 @@ class MonsterList extends JPanel
 			JCheckBox tick = new JCheckBox();
 			tick.setSelected(on);
 			tick.setToolTipText("Count this room");
-			tick.addActionListener(e -> onTick.accept(place, tick.isSelected()));
+			tick.addActionListener(e -> onTick.accept(heading, tick.isSelected()));
 			head.add(tick, BorderLayout.WEST);
 			head.setBorder(BorderFactory.createEmptyBorder(3, 0, 0, 0));
 			if (!single)
 			{
-				boolean isOpen = on && place.equals(open);
-				JPanel title = line((isOpen ? "▾ " : "▸ ") + place, sum > 0 ? Ui.time(sum) : "",
+				boolean isOpen = on && heading.equals(open);
+				JPanel title = line((isOpen ? "▾ " : "▸ ") + heading, sum > 0 ? Ui.time(sum) : "",
 					on ? ColorScheme.BRAND_ORANGE : ColorScheme.MEDIUM_GRAY_COLOR,
 					note(here.stream().map(r -> r.note).collect(Collectors.joining(" "))));
 				if (on)
 				{
-					clickable(title, place);
+					clickable(title, heading);
 				}
 				head.add(title, BorderLayout.CENTER);
 				Ui.add(this, head);
 				if (isOpen)
 				{
-					below = Ui.text(plan == null ? Ui.escape(wait) : switchKey(plan, first(plan, place)));
+					below = Ui.text(plan == null ? Ui.escape(wait) : switchKey(plan, first(plan, heading)));
 					below.setBorder(BorderFactory.createEmptyBorder(2, 4, 4, 0));
 				}
 			}
@@ -146,7 +146,7 @@ class MonsterList extends JPanel
 			{
 				Ui.add(this, below);
 				opened = below;
-				openRoom = place;
+				openRoom = heading;
 			}
 		}
 		revalidate();
@@ -162,9 +162,9 @@ class MonsterList extends JPanel
 	}
 
 	/** The first fight of a room, or null when nothing in it can be hurt. */
-	private static RaidPlan.Kill first(RaidPlan plan, String place)
+	private static RaidPlan.Kill first(RaidPlan plan, String heading)
 	{
-		return plan.kills.stream().filter(k -> k.fight.room.place.equals(place)).findFirst().orElse(null);
+		return plan.kills.stream().filter(k -> k.fight.room.heading.equals(heading)).findFirst().orElse(null);
 	}
 
 	/** The fight an open entry stands for: the monster itself, or any fight of an open room (they share their switches). */

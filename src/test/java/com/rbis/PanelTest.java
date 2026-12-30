@@ -310,7 +310,7 @@ public class PanelTest
 	{
 		ui(() ->
 		{
-			panel.initState("raid=TOA\nskip.TOA=Path of Apmeken|Kephri|Akkha|Zebak\n", s -> { });
+			panel.initState("raid=TOA\nskip.TOA=Path of Apmeken (Baba)|Kephri|Akkha|Zebak\n", s -> { });
 			FakeGame.press(panel, "Find Raid Setup");
 		});
 		assertEquals(2, asked.options.maxSpecs);
@@ -328,17 +328,18 @@ public class PanelTest
 		assertTrue(!asked.options.adrenaline);
 	}
 
-	/** Akkha can't be done without his shadows: one tick for the whole fight. */
+	/** Neither Akkha and his shadows nor a path and its boss can be done apart: one tick for both. */
 	@Test
-	public void akkhaAndHisShadowsShareATick() throws Exception
+	public void whatCannotBeDoneApartSharesATick() throws Exception
 	{
 		ui(() -> panel.initState("raid=TOA\n", s -> { }));
 		List<JCheckBox> ticks = FakeGame.all(panel, JCheckBox.class, c -> "Count this room".equals(c.getToolTipText()));
-		assertEquals(6, ticks.size()); // Apmeken, Ba-Ba, Kephri, Akkha, Zebak and the Wardens
+		assertEquals(5, ticks.size()); // Apmeken with Ba-Ba, Kephri, Akkha, Zebak and the Wardens
+		assertEquals(1, FakeGame.all(panel, JLabel.class, l -> l.getText() != null && l.getText().endsWith("Path of Apmeken (Baba)")).size());
 		assertEquals(0, FakeGame.all(panel, JLabel.class, l -> l.getText() != null && l.getText().endsWith("Akkha's shadows")).size());
 		ui(() ->
 		{
-			ticks.get(3).doClick();
+			ticks.get(2).doClick();
 			FakeGame.press(panel, "Find Raid Setup");
 		});
 		assertEquals(Collections.singleton("Akkha"), asked.skippedRooms);
@@ -346,11 +347,18 @@ public class PanelTest
 		assertTrue(shownRooms().stream().noneMatch(r -> r.startsWith("Akkha")));
 		ui(() ->
 		{
-			FakeGame.all(panel, JCheckBox.class, c -> "Count this room".equals(c.getToolTipText())).get(3).doClick();
+			FakeGame.all(panel, JCheckBox.class, c -> "Count this room".equals(c.getToolTipText())).get(2).doClick();
 			FakeGame.press(panel, "Find Raid Setup");
 		});
 		answer();
-		assertTrue(shownRooms().containsAll(java.util.Arrays.asList("Akkha", "Akkha's shadows")));
+		assertTrue(shownRooms().containsAll(java.util.Arrays.asList("Akkha", "Akkha's shadows", "Path of Apmeken", "Ba-Ba")));
+		ui(() ->
+		{
+			FakeGame.all(panel, JCheckBox.class, c -> "Count this room".equals(c.getToolTipText())).get(0).doClick();
+			FakeGame.press(panel, "Find Raid Setup");
+		});
+		answer();
+		assertTrue(java.util.Collections.disjoint(shownRooms(), java.util.Arrays.asList("Path of Apmeken", "Ba-Ba")));
 	}
 
 	/** The rooms in the plan on show. */

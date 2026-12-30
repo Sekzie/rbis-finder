@@ -16,11 +16,10 @@ public final class RaidRoom
 	 * the same time on each form, instead of having to kill each one.
 	 */
 	public final boolean timeShared;
-	/**
-	 * Rooms with the same place are one fight without a break in between: the switch limit counts across them, and they
-	 * are ticked on or off together.
-	 */
+	/** Rooms with the same place are one fight without a break in between, so the switch limit counts across them. */
 	public String place;
+	/** What the room is listed under. Rooms with the same heading can't be done without each other: one tick for all. */
+	public String heading;
 	/** Special attack energy isn't filled up before this room (Chambers of Xeric). */
 	public boolean keepsEnergy;
 
@@ -28,6 +27,7 @@ public final class RaidRoom
 	{
 		this.name = name;
 		this.place = name;
+		this.heading = name;
 		this.note = note;
 		this.timeShared = timeShared;
 		this.parts.addAll(Arrays.asList(parts));
@@ -36,6 +36,13 @@ public final class RaidRoom
 	RaidRoom at(String place)
 	{
 		this.place = place;
+		this.heading = place;
+		return this;
+	}
+
+	RaidRoom under(String heading)
+	{
+		this.heading = heading;
 		return this;
 	}
 }
