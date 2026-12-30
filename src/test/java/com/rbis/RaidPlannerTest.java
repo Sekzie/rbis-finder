@@ -288,7 +288,7 @@ public class RaidPlannerTest
 			double downs = 0;
 			for (RaidPlan.Kill k : p.kills)
 			{
-				if (k.fight.part.name.startsWith(w + " P2"))
+				if (k.fight.part.name.startsWith((w == P2Warden.ELIDINIS ? "Elidinis" : "Tumeken") + " P2"))
 				{
 					downs += k.fight.part.count;
 					assertEquals(k.fight.part.name.contains("missiles") ? Group.MAGIC : Group.RANGED, k.group);
@@ -297,8 +297,8 @@ public class RaidPlannerTest
 			assertEquals(3, downs, 0);
 			assertEquals(w == P2Warden.ELIDINIS, p.kill("The Wardens", "Elidinis P2 (praying missiles)") != null);
 			// the other one is fought in phase 3
-			P2Warden other = w == P2Warden.ELIDINIS ? P2Warden.TUMEKEN : P2Warden.ELIDINIS;
-			assertTrue(p.kill("The Wardens", other + " P3").fight.part.monster.n.startsWith(other.toString()));
+			String other = w == P2Warden.ELIDINIS ? "Tumeken" : "Elidinis";
+			assertTrue(p.kill("The Wardens", other + " P3").fight.part.monster.n.startsWith(other));
 		}
 	}
 

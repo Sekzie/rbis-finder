@@ -6,7 +6,7 @@ public enum P2Warden
 	/** Blocks melee all along, plus ranged and magic in turn: ranged first, swapping after every down. */
 	ELIDINIS("Elidinis"),
 	/** Blocks melee and magic. */
-	TUMEKEN("Tumeken");
+	TUMEKEN("Tumeken (You're insane)");
 
 	private final String label;
 
