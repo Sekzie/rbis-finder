@@ -39,8 +39,8 @@ You need Git and a JDK 11. RBIS builds against BIS Finder's source, which has to
 
 ```
 git clone https://github.com/Sekzie/bis-finder.git best-setup
-git clone https://github.com/Sekzie/rbis.git
-cd rbis
+git clone https://github.com/Sekzie/rbis-finder.git
+cd rbis-finder
 ./gradlew runClient
 ```
 
