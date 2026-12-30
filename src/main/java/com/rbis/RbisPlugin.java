@@ -555,11 +555,10 @@ public class RbisPlugin extends Plugin
 					}
 				}
 			}
-			q.options.specTip = !q.readGear;
 			RaidPlan plan = new RaidPlanner(owned, player, fights, q.options, provided, pool).plan();
 			// darts inside a blowpipe can't be seen: take the ones fixed in the overrides, else the best owned
 			Gear darts = q.options.darts != null ? q.options.darts : RaidPlanner.bestDart(owned);
-			RaidPlan now = q.readGear ? RaidPlanner.evaluate(carried, player, fights, current, darts, provided, pool) : null;
+			RaidPlan now = q.readGear ? RaidPlanner.evaluate(carried, player, fights, current, darts, q.options, provided, pool) : null;
 			log.debug("RBIS: {} took {} ms over {} items", q.raid, System.currentTimeMillis() - start, owned.size());
 			if (q.readGear && now.kills.isEmpty())
 			{

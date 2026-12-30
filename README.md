@@ -18,6 +18,8 @@ a time. RBIS uses BIS Finder's damage calculator, item data and monster data.
   maximum: a smaller switch is used when it's just as fast.
 - **Extra items:** things worth packing for single rooms, like a salve amulet, and how much time each must save to earn
   its inventory slot.
+- **Special attacks:** plans your special attack energy boss by boss: which weapons are worth bringing, when to lower
+  Defence and when to go for damage. The Wardens' core is played out down by down.
 - **Ammo slot:** works out whether to wear ammo or a blessing.
 - **Setups per monster:** open any room or monster to see exactly what to wear there.
 - **Read My Gear:** the kill time of what you're wearing and carrying now, compared to the best plan.
@@ -28,8 +30,7 @@ a time. RBIS uses BIS Finder's damage calculator, item data and monster data.
 
 ## What the times mean
 
-They're average **kill times only**. Walking, puzzles, phases where a boss can't be hit, special attacks and mistakes
-aren't counted, and your team is assumed to hit as hard as you do. Use them to compare gear, not to predict your
+They're average **kill times only**. Walking, puzzles, phases where a boss can't be hit, and mistakes aren't counted, and your team is assumed to hit as hard as you do. Use them to compare gear, not to predict your
 finishing time.
 
 ## Running it from source

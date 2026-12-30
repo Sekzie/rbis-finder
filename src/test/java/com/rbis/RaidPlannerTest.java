@@ -46,10 +46,17 @@ public class RaidPlannerTest
 
 	private static RaidPlan plan(List<Gear> owned, List<Fight> fights, RaidPlanner.Options o) throws Exception
 	{
-		o.specTip = false;
+		o.maxSpecs = 0;
 		RaidPlan p = new RaidPlanner(owned, TestGear.player(), fights, o, TestGear.provided(), POOL).plan();
 		assertNotNull(p);
 		return p;
+	}
+
+	private static RaidPlanner.Options plain()
+	{
+		RaidPlanner.Options o = new RaidPlanner.Options();
+		o.maxSpecs = 0;
+		return o;
 	}
 
 	private static RaidPlanner.Options options(int swaps, int extras)
@@ -295,18 +302,90 @@ public class RaidPlannerTest
 		}
 	}
 
+	/** Every raid, with and without spec weapons to bring. */
+	@Test
+	public void specialAttacksSaveTimeWithinTheEnergyThereIs() throws Exception
+	{
+		List<Gear> owned = mid("Dragon dagger", "Dragon warhammer", "Dragon claws", "Abyssal tentacle");
+		for (RaidType t : new RaidType[]{RaidType.COX, RaidType.TOB, RaidType.TOA})
+		{
+			List<Fight> fights = TestGear.fights(t, 2);
+			RaidPlan without = plan(owned, fights, options(5, 2));
+			assertTrue(without.specs.isEmpty());
+			RaidPlan with = new RaidPlanner(owned, TestGear.player(), fights, options(5, 2), TestGear.provided(), POOL).plan();
+			assertTrue(t + ": " + with.seconds + " against " + without.seconds, with.seconds < without.seconds - 10);
+			assertTrue(with.specs.stream().filter(x -> !x.carried).count() <= 2);
+			assertTrue(with.inventory.containsAll(with.specs.stream().filter(x -> !x.carried).map(x -> x.weapon).collect(java.util.stream.Collectors.toList())));
+			Map<String, double[]> bars = new HashMap<>(); // energy used and seconds fought, for each time the bar is filled
+			for (RaidPlan.Kill k : with.kills)
+			{
+				double[] bar = bars.computeIfAbsent(t.cox() ? "all" : k.fight.room.place, p -> new double[2]);
+				bar[1] += k.seconds;
+				boolean half = k.fight.part.name.equals("Obelisk");
+				for (RaidPlan.SpecUse u : k.specs)
+				{
+					int cost = u.weapon.name().equals("Dawnbringer") ? 35 : com.bisfinder.calc.DpsCalc.SPEC_COSTS.get(u.weapon.name().replaceAll("\\(p.*", ""));
+					bar[0] += u.count * cost * (half ? 0.5 : 1);
+					// a special attack can't be of a style the monster can't be hurt with
+					assertTrue(k.fight.part.name + " " + u.weapon, k.fight.part.styles.contains(u.group));
+				}
+			}
+			bars.forEach((place, b) -> assertTrue(place + ": " + b[0] + "% in " + b[1] + "s", b[0] <= 100 + b[1] / 3 + 1));
+			// the parts still add up to the whole
+			assertEquals(with.seconds, with.kills.stream().mapToDouble(k -> k.seconds).sum(), 0.5);
+		}
+	}
+
+	/** Lowering Defence comes first, and pays on the bosses with a lot of it. */
+	@Test
+	public void warhammerOpensOnTekton() throws Exception
+	{
+		List<Fight> fights = TestGear.fights(RaidType.COX, 1);
+		RaidPlan p = new RaidPlanner(mid("Dragon warhammer", "Dragon claws"), TestGear.player(), fights, options(5, 2), TestGear.provided(), POOL).plan();
+		List<RaidPlan.SpecUse> tekton = p.kill("Tekton", "Tekton").specs;
+		assertEquals("Dragon warhammer", tekton.get(0).weapon.name());
+		assertTrue(tekton.get(0).lowersDefence);
+	}
+
+	/** The wiki's own example: five dagger specs and one more attack in the first 21 ticks of the core. */
+	@Test
+	public void daggerSpecsSaveADownAtTheCore() throws Exception
+	{
+		List<Fight> fights = TestGear.fights(RaidType.TOA, 1);
+		List<Gear> owned = mid("Dragon dagger", "Abyssal tentacle", "Infernal cape", "Amulet of torture", "Ferocious gloves",
+			"Torva full helm", "Torva platebody", "Torva platelegs", "Ultor ring", "Avernic defender");
+		RaidPlan whip = plan(owned, fights, options(7, 3));
+		RaidPlan dagger = new RaidPlanner(owned, TestGear.player(), fights, options(7, 3), TestGear.provided(), POOL).plan();
+		// the core is open for 21, 29 and 37 ticks: 6, 8 and 10 attacks with a 4-tick weapon
+		assertEquals(3, whip.downs.size());
+		assertEquals(6, whip.downs.get(0).swings.stream().mapToInt(x -> x.count).sum());
+		assertEquals(8, whip.downs.get(1).swings.stream().mapToInt(x -> x.count).sum());
+		assertTrue(whip.downs.get(2).swings.stream().mapToInt(x -> x.count).sum() <= 10);
+		assertTrue(whip.downs.size() + " then " + dagger.downs.size(), dagger.downs.size() < whip.downs.size());
+		assertEquals(6, dagger.downs.get(0).swings.stream().mapToInt(x -> x.count).sum());
+		assertTrue(dagger.downs.get(0).swings.stream().anyMatch(x -> x.spec && x.weapon.name().equals("Dragon dagger")));
+		assertEquals(1, dagger.downs.get(dagger.downs.size() - 1).done, 1e-9);
+		// half the energy for the first two phases makes the difference
+		RaidPlanner.Options dry = options(7, 3);
+		dry.adrenaline = false;
+		RaidPlan sober = new RaidPlanner(owned, TestGear.player(), fights, dry, TestGear.provided(), POOL).plan();
+		assertTrue(sober.seconds > dagger.seconds);
+		assertEquals(4, sober.downs.get(0).swings.stream().filter(x -> x.spec).mapToInt(x -> x.count).sum(), 1);
+		// the dagger is outlined with the rest of what's worn there
+		assertTrue(dagger.switches(dagger.kill("The Wardens", "Elidinis' core")).containsKey("Dragon dagger"));
+	}
+
 	@Test
 	public void carriedGearMatchesThePlan() throws Exception
 	{
 		List<Fight> fights = TestGear.fights(RaidType.TOA, 1);
 		RaidPlan p = plan(mid(), fights, options(4, 2));
-		RaidPlan same = RaidPlanner.evaluate(p.allItems(), TestGear.player(), fights, null, null, TestGear.provided(), POOL);
+		RaidPlan same = RaidPlanner.evaluate(p.allItems(), TestGear.player(), fights, null, null, plain(), TestGear.provided(), POOL);
 		assertTrue(same.impossible.isEmpty());
 		// the same items worn freely can only do as well or better than within the switch limit
 		assertTrue(same.seconds + " vs " + p.seconds, same.seconds <= p.seconds * 1.005 && same.seconds > p.seconds * 0.9);
 
-		RaidPlan worse = RaidPlanner.evaluate(TestGear.gear("Osmumten's fang", "Barrows gloves"), TestGear.player(), fights, null, null,
-			TestGear.provided(), POOL);
+		RaidPlan worse = RaidPlanner.evaluate(TestGear.gear("Osmumten's fang", "Barrows gloves"), TestGear.player(), fights, null, null, plain(), TestGear.provided(), POOL);
 		assertTrue(worse.impossible.stream().anyMatch(f -> f.part.name.startsWith("Elidinis P2")));
 	}
 }

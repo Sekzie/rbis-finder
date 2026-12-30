@@ -57,7 +57,7 @@ public class PanelPreview
 			List<Fight> fights = TestGear.fights(q.raid, 1);
 			RaidPlan plan = new RaidPlanner(owned, TestGear.player(), fights, q.options, TestGear.provided(), pool).plan();
 			List<Gear> carried = TestGear.byIds("26219,12006,21295,6570,19553,13239,7462,11773,26225,12954");
-			RaidPlan now = read ? RaidPlanner.evaluate(carried, TestGear.player(), fights, null, null, TestGear.provided(), pool) : null;
+			RaidPlan now = read ? RaidPlanner.evaluate(carried, TestGear.player(), fights, null, null, q.options, TestGear.provided(), pool) : null;
 			// stand-in icons (the real ones come from the game): a different shape and shade per item
 			for (Gear g : plan.allItems())
 			{

@@ -21,6 +21,13 @@ public final class RaidPart
 	/** A boss worth a special attack. */
 	public boolean boss;
 
+	/** The Warden's core: only open for a while each down. */
+	public boolean core;
+	/** Each of the {@link #count} health bars is a fresh start, with full Defence and worth special attacks of its own. */
+	public boolean bars;
+	/** The same monster as the part before it, further into its health bar: lowered Defence carries over. */
+	public boolean goesOn;
+
 	/** Fought once per down, and how many downs it takes varies: the count is only an estimate, so it isn't listed. */
 	public boolean downs;
 
@@ -47,6 +54,24 @@ public final class RaidPart
 	RaidPart downs()
 	{
 		this.downs = true;
+		return this;
+	}
+
+	RaidPart core()
+	{
+		this.core = true;
+		return this;
+	}
+
+	RaidPart bars()
+	{
+		this.bars = true;
+		return this;
+	}
+
+	RaidPart goesOn()
+	{
+		this.goesOn = true;
 		return this;
 	}
 

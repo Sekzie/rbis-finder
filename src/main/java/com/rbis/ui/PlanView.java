@@ -137,19 +137,20 @@ class PlanView
 		}
 		heading(out, "Ammo slot");
 		Ui.add(out, Ui.text(Ui.escape(p.ammoNote)));
-		if (p.specTip != null)
+		if (!p.specs.isEmpty())
 		{
-			heading(out, "Special attack");
-			Ui.add(out, item(p.specTip.weapon, "<b>" + Ui.escape(p.specTip.weapon.displayName) + "</b>"
-				+ (p.specTip.carried ? "" : " (one more slot)") + "<br>One spec on " + (p.specTip.bosses.size() > 1 ? "each of " : "") + Ui.escape(String.join(", ", p.specTip.bosses))
-				+ " saves about " + Ui.time(p.specTip.saves) + ". Not in the total above."));
+			heading(out, "Special attacks");
+			for (RaidPlan.SpecItem x : p.specs)
+			{
+				Ui.add(out, item(x.weapon, "<b>" + Ui.escape(x.weapon.displayName) + "</b>" + (x.carried ? "" : " (its own slot)")
+					+ "<br>" + Ui.escape(String.join(", ", x.usedOn)) + ", saves " + Ui.time(x.saves)));
+			}
+			boolean core = p.downs.stream().anyMatch(d -> d.swings.stream().anyMatch(x -> x.spec));
+			Ui.add(out, Ui.text("Click a monster to see which to use and how often. Already in the total above."
+				+ (core && q.options.adrenaline ? " Take the Power supplies: the core counts on liquid adrenaline." : "")));
 		}
 
-		List<Gear> carry = new ArrayList<>(p.inventory);
-		if (p.specTip != null && !carry.contains(p.specTip.weapon) && !p.specTip.carried)
-		{
-			carry.add(p.specTip.weapon);
-		}
+		List<Gear> carry = p.inventory;
 		heading(out, "Inventory: " + carry.size() + " of 28 slots");
 		Ui.add(out, icons(carry));
 		if (p.book != null)
@@ -200,8 +201,7 @@ class PlanView
 			for (Gear g : best.allItems())
 			{
 				boolean dart = g.name().endsWith(" dart");
-				boolean spec = best.specTip != null && !best.specTip.carried && g == best.specTip.weapon;
-				if (!dart && !spec && carried.stream().noneMatch(c -> c.stats.id == g.stats.id))
+				if (!dart && carried.stream().noneMatch(c -> c.stats.id == g.stats.id))
 				{
 					missing.add(g);
 				}
@@ -250,7 +250,19 @@ class PlanView
 		Ui.add(out, Ui.text("<font color='" + hex(Ui.color(k.group)) + "'>" + k.group.label + "</font>: " + attack
 			+ (k.fight.part.provided != null ? " (you get it in the raid)" : ""), FIGHT_WRAP));
 		Ui.add(out, Ui.text(String.format("%.1f dps, %.0f%% accuracy, max hit %d", k.eval.dps, k.eval.accuracy * 100, k.eval.maxHit), FIGHT_WRAP));
-		Ui.add(out, Ui.text(Ui.escape(health(q, k)), FIGHT_WRAP));
+		Ui.add(out, Ui.text(Ui.escape(health(q, p, k)), FIGHT_WRAP));
+
+		if (!k.specs.isEmpty())
+		{
+			Ui.add(out, Ui.text(specs(k), FIGHT_WRAP));
+		}
+		if (k.fight.part.core)
+		{
+			for (int i = 0; i < p.downs.size(); i++)
+			{
+				Ui.add(out, Ui.text(down(i, p.downs.get(i)), FIGHT_WRAP));
+			}
+		}
 
 		JLabel note = Ui.text(Ui.escape(k.fight.room.note), FIGHT_WRAP);
 		note.setForeground(ColorScheme.LIGHT_GRAY_COLOR.darker());
@@ -258,7 +270,33 @@ class PlanView
 		return out;
 	}
 
-	private static String health(RaidRequest q, RaidPlan.Kill k)
+	/** "Specs: Dragon warhammer x1, then Dragon dagger x2 (saves 0:14)". */
+	private static String specs(RaidPlan.Kill k)
+	{
+		List<String> parts = new ArrayList<>();
+		for (RaidPlan.SpecUse u : k.specs)
+		{
+			parts.add("<b>" + Ui.escape(u.weapon.displayName) + "</b> x" + u.count + (u.lowersDefence ? " to lower Defence" : "")
+				+ (u.group == k.group ? "" : " in your " + u.group.label.toLowerCase() + " gear"));
+		}
+		int bars = k.fight.part.bars ? (int) k.fight.part.count : 1;
+		return "<font color='" + hex(ColorScheme.BRAND_ORANGE) + "'>Specs</font>" + (bars > 1 ? " (over all " + bars + " phases)" : "") + ": "
+			+ String.join(", then ", parts) + (k.specSaves > 0 ? ". Saves " + Ui.time(k.specSaves) + "." : ".");
+	}
+
+	/** What to do on the core each time the Warden goes down. */
+	private static String down(int i, RaidPlan.Down d)
+	{
+		List<String> parts = new ArrayList<>();
+		for (RaidPlan.Swing s : d.swings)
+		{
+			parts.add("<b>" + Ui.escape(s.weapon.displayName) + "</b> " + (s.spec ? "spec" : "hit") + " x" + s.count);
+		}
+		return "<font color='" + hex(ColorScheme.BRAND_ORANGE) + "'>Down " + (i + 1) + "</font>: " + String.join(", then ", parts)
+			+ (d.done >= 1 ? (d.tight ? ". Core destroyed, " + warn("but only just: lose a hit and it takes another down.") : ". Core destroyed.") : ". Core at " + Math.round(100 - 100 * d.done) + "%.");
+	}
+
+	private static String health(RaidRequest q, RaidPlan p, RaidPlan.Kill k)
 	{
 		RaidPart part = k.fight.part;
 		String hp = k.fight.target.hp + " hp";
@@ -269,7 +307,13 @@ class PlanView
 		}
 		if (part.downs)
 		{
-			return hp + " per down, " + Ui.time(k.seconds) + " in all if it takes three downs" + share;
+			int n = p.downs.size();
+			return hp + " per down, " + Ui.time(k.seconds) + " in all" + (n > 0 ? " (" + n + (n > 1 ? " downs" : " down") + " to destroy the core)" : "") + share;
+		}
+		if (part.core && !p.downs.isEmpty())
+		{
+			return "It takes your team " + Math.round(k.fight.target.hp * part.count) + " damage to destroy it. It's open for " + Ui.time(k.seconds) + " over " + p.downs.size()
+				+ (p.downs.size() > 1 ? " downs" : " down") + share;
 		}
 		return hp + (part.count > 1 ? " each, " + (int) part.count + " of them: " + Ui.time(k.seconds) + " in all"
 			: part.count < 1 ? ", " + Math.round(part.count * 100) + "% of it here: " + Ui.time(k.seconds) : ": " + Ui.time(k.seconds)) + share;

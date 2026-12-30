@@ -8,6 +8,7 @@ import com.bisfinder.calc.Optimizer.Group;
 import com.bisfinder.calc.PlayerSetup;
 import com.bisfinder.calc.Slots;
 import com.bisfinder.calc.Spell;
+import com.bisfinder.calc.Target;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -31,6 +32,7 @@ final class Rater
 	/** Weapons the raid provides, by name. */
 	private final Map<String, Gear> provided;
 	private final Map<Long, double[]> cache = new ConcurrentHashMap<>();
+	private final Map<Long, Double> dps = new ConcurrentHashMap<>();
 	private final Map<String, List<CombatStyle>> styles = new HashMap<>();
 	/** Fights a style is worth trying on (see {@link #limitTo}); null = all of them. */
 	private Map<Group, boolean[]> relevant;
@@ -214,8 +216,28 @@ final class Rater
 		return new RaidPlan.Kill(f, g, l, e, DpsCalc.timeToKill(l, player, f.target, e) * f.share);
 	}
 
+	/** DPS on a fight's monster at a Defence it may have been lowered to ({@code defence} stands for which one). */
+	double dps(Loadout loadout, Group g, int fight, Target t, int defence)
+	{
+		return dps.computeIfAbsent(mix(mix(key(loadout, g), fight), defence), k ->
+		{
+			Loadout l = prepared(loadout, fights.get(fight));
+			double best = 0;
+			for (CombatStyle s : l == null ? new ArrayList<CombatStyle>() : styles(l.weapon(), g))
+			{
+				l.style = s;
+				for (Spell sp : spellsFor(s))
+				{
+					l.spell = sp;
+					best = Math.max(best, DpsCalc.evaluate(l, player, t, false, false).dps);
+				}
+			}
+			return best;
+		});
+	}
+
 	/** Everything that decides a loadout's damage, mixed into one number. */
-	private static long key(Loadout l, Group g)
+	static long key(Loadout l, Group g)
 	{
 		long h = 1469598103934665603L + g.ordinal();
 		for (int s = 0; s < Slots.COUNT; s++)
@@ -226,7 +248,7 @@ final class Rater
 		return mix(h, l.dart == null ? -1 : l.dart.stats.id);
 	}
 
-	private static long mix(long h, int v)
+	static long mix(long h, int v)
 	{
 		h ^= v + 0x9E3779B97F4A7C15L + (h << 6) + (h >>> 2);
 		return h * 0xff51afd7ed558ccdL;

@@ -63,8 +63,10 @@ public final class RaidPlanner
 		public Gear darts;
 		/** Spellbook to cast from; null = whichever is best. */
 		public Spell.Book book;
-		/** Look for a special attack weapon to bring too. */
-		public boolean specTip = true;
+		/** Weapons to bring only for their special attack. */
+		public int maxSpecs = 2;
+		/** Liquid adrenaline for the Wardens: special attacks cost half during their first two phases. */
+		public boolean adrenaline = true;
 
 		Map<Integer, Gear> locks(Group g)
 		{
@@ -112,6 +114,7 @@ public final class RaidPlanner
 	private final ExecutorService pool;
 
 	private Rater rater;
+	private Specials specials;
 	private Gear dart;
 	private final Map<Group, Map<Integer, List<Gear>>> armour = new EnumMap<>(Group.class);
 	private final Map<Group, List<Weapon>> weapons = new EnumMap<>(Group.class);
@@ -138,6 +141,8 @@ public final class RaidPlanner
 	{
 		final Loadout[] core = new Loadout[GROUPS.length];
 		final List<RaidPlan.Extra> extras = new ArrayList<>();
+		/** Weapons along only for their special attack. */
+		final List<Gear> specs = new ArrayList<>();
 		double cost = Double.POSITIVE_INFINITY;
 
 		Kit copy()
@@ -148,6 +153,7 @@ public final class RaidPlanner
 				k.core[i] = core[i];
 			}
 			k.extras.addAll(extras);
+			k.specs.addAll(specs);
 			k.cost = cost;
 			return k;
 		}
@@ -217,6 +223,7 @@ public final class RaidPlanner
 	private RaidPlan plan(Spell.Book book) throws InterruptedException
 	{
 		rater = new Rater(fights, player, book, provided);
+		specials = new Specials(fights, player, rater, dart, opt.adrenaline, provided);
 		findIdeal(book);
 		for (Group g : GROUPS)
 		{
@@ -985,9 +992,171 @@ public final class RaidPlanner
 				});
 			}
 		}
-		List<Kit> done = runAll(finals);
+		// 4. special attacks change what the rest is worth: settle those together
+		List<Callable<Kit>> special = new ArrayList<>();
+		for (Kit k : runAll(finals))
+		{
+			special.add(() ->
+			{
+				addSpecs(k);
+				return k;
+			});
+		}
+		List<Kit> done = runAll(special);
 		done.sort(Comparator.comparingDouble(k -> k.cost));
 		return done.get(0);
+	}
+
+	// ------------------------------------------------------------------ special attacks
+
+	/** Everything along in a kit. */
+	private List<Gear> along(Kit k, boolean specs)
+	{
+		List<Gear> out = new ArrayList<>();
+		for (Loadout l : k.core)
+		{
+			for (int s = 0; l != null && s < Slots.COUNT; s++)
+			{
+				RaidPlan.addOnce(out, l.get(s));
+			}
+		}
+		for (RaidPlan.Extra e : k.extras)
+		{
+			RaidPlan.addOnce(out, e.item);
+			RaidPlan.addOnce(out, e.ammo);
+		}
+		if (specs)
+		{
+			k.specs.forEach(g -> RaidPlan.addOnce(out, g));
+		}
+		return out;
+	}
+
+	private Specials.Outcome specials(Kit k, Specials.Plain[] plain, List<Gear> along)
+	{
+		return specials.plan(plain, along, (i, g) -> plain[i].group == g || k.get(g) == null ? plain[i].loadout : k.get(g), opt.maxSpecs > 0,
+			opt.maxSwitch);
+	}
+
+	private Specials.Plain[] plain(Use[] use)
+	{
+		Specials.Plain[] p = new Specials.Plain[use.length];
+		for (int i = 0; i < p.length; i++)
+		{
+			p[i] = use[i] == null || use[i].times[i] >= Rater.CANT_KILL ? null
+				: new Specials.Plain(use[i].group, use[i].loadout, use[i].times[i]);
+		}
+		return p;
+	}
+
+	/** The score with the special attacks counted. */
+	private double fullScore(Kit k)
+	{
+		Use[] use = assign(k);
+		double[] t = new double[use.length];
+		for (int i = 0; i < t.length; i++)
+		{
+			t[i] = use[i] == null ? Rater.CANT_KILL : use[i].times[i];
+		}
+		return sum(t) - specials(k, plain(use), along(k, true)).saved + opt.minSaving * (carried(k) + k.specs.size()) + 1e5 * excess(k);
+	}
+
+	/**
+	 * Picks the special attack weapons, one change at a time while it pays off. An extra that's no longer worth its slot next
+	 * to them goes, and so does a main weapon that another now beats.
+	 */
+	private void addSpecs(Kit k)
+	{
+		List<Gear> weaponsWithSpec = new ArrayList<>();
+		Set<String> names = new LinkedHashSet<>();
+		for (Gear g : owned)
+		{
+			if (opt.maxSpecs > 0 && Specials.cost(g) != null && names.add(Specials.plainName(g)))
+			{
+				weaponsWithSpec.add(g);
+			}
+		}
+		k.cost = fullScore(k);
+		for (int round = 0; round < 15; round++)
+		{
+			List<Gear> along = along(k, true);
+			List<Kit> tries = new ArrayList<>();
+			for (Gear g : weaponsWithSpec)
+			{
+				if (along.contains(g))
+				{
+					continue;
+				}
+				if (k.specs.size() < opt.maxSpecs)
+				{
+					Kit n = k.copy();
+					n.specs.add(g);
+					tries.add(n);
+				}
+				for (Gear old : k.specs)
+				{
+					Kit n = k.copy();
+					n.specs.set(n.specs.indexOf(old), g);
+					tries.add(n);
+				}
+			}
+			for (Gear old : k.specs)
+			{
+				Kit n = k.copy();
+				n.specs.remove(old);
+				tries.add(n);
+			}
+			for (RaidPlan.Extra e : k.extras)
+			{
+				if (!e.required)
+				{
+					Kit n = k.copy();
+					n.extras.remove(e);
+					tries.add(n);
+				}
+			}
+			if (countExtras(k) < opt.maxExtras)
+			{
+				for (RaidPlan.Extra e : extraCandidates(k, false))
+				{
+					if (!k.specs.contains(e.item))
+					{
+						Kit n = k.copy();
+						n.extras.add(e);
+						tries.add(n);
+					}
+				}
+			}
+			for (Group g : GROUPS)
+			{
+				for (Weapon w : k.get(g) == null || opt.locks(g).containsKey(Slots.WEAPON) ? Collections.<Weapon>emptyList() : weapons.get(g))
+				{
+					if (w.gear != k.get(g).weapon() && k.extras.stream().noneMatch(e -> e.item == w.gear))
+					{
+						Kit n = k.copy();
+						n.core[g.ordinal()] = withWeapon(k.get(g), w);
+						n.specs.remove(w.gear);
+						tries.add(n);
+					}
+				}
+			}
+			Kit best = null;
+			double cost = k.cost - 0.05;
+			for (Kit n : tries)
+			{
+				n.cost = fullScore(n);
+				if (n.cost < cost)
+				{
+					cost = n.cost;
+					best = n;
+				}
+			}
+			if (best == null)
+			{
+				return;
+			}
+			copy(best, k);
+		}
 	}
 
 	private static List<Loadout> orNone(List<Loadout> list)
@@ -1524,6 +1693,8 @@ public final class RaidPlanner
 		System.arraycopy(from.core, 0, to.core, 0, to.core.length);
 		to.extras.clear();
 		to.extras.addAll(from.extras);
+		to.specs.clear();
+		to.specs.addAll(from.specs);
 		to.cost = from.cost;
 	}
 
@@ -1654,7 +1825,7 @@ public final class RaidPlanner
 	private RaidPlan finish(Kit k) throws InterruptedException
 	{
 		RaidPlan plan = new RaidPlan();
-		double[] t = fightTimes(k);
+		double full = fullScore(k) - opt.minSaving * (carried(k) + k.specs.size());
 
 		// which setup each fight uses, worked out exactly
 		Use[] use = assign(k);
@@ -1676,13 +1847,14 @@ public final class RaidPlanner
 				plan.kills.add(kill);
 			}
 		}
-		plan.total(fights);
+		useSpecs(plan, fights, p -> specials(k, p, along(k, true)));
 		plan.unlimitedSeconds = unlimited();
 
 		// only styles that are really used get packed
 		for (Group g : GROUPS)
 		{
-			if (k.get(g) != null && plan.kills.stream().anyMatch(x -> x.group == g))
+			if (k.get(g) != null && plan.kills.stream().anyMatch(x -> x.group == g || x.specs.stream().anyMatch(u -> u.group == g)
+				|| (x.fight.part.core && plan.downs.stream().anyMatch(d -> d.swings.stream().anyMatch(u -> u.group == g)))))
 			{
 				plan.setups.put(g, k.get(g).copy());
 			}
@@ -1695,7 +1867,10 @@ public final class RaidPlanner
 		{
 			for (RaidPlan.Kill kill : plan.kills)
 			{
-				if (kill.loadout.get(e.item.slot) == e.item && k.get(kill.group).get(e.item.slot) != e.item)
+				boolean on = kill.loadout.get(e.item.slot) == e.item && k.get(kill.group).get(e.item.slot) != e.item;
+				on |= kill.specs.stream().anyMatch(u -> u.weapon == e.item);
+				on |= kill.fight.part.core && plan.downs.stream().anyMatch(d -> d.swings.stream().anyMatch(u -> u.weapon == e.item));
+				if (on)
 				{
 					e.usedOn.add(kill.fight.part.name);
 				}
@@ -1706,33 +1881,94 @@ public final class RaidPlanner
 			}
 			Kit without = k.copy();
 			without.extras.remove(e);
-			e.saves = e.required ? 0 : sum(fightTimes(without)) - sum(t);
+			e.saves = e.required ? 0 : fullScore(without) - opt.minSaving * (carried(without) + without.specs.size()) - full;
 			plan.extras.add(e);
 		}
 		pack(plan);
+		listSpecs(plan, k);
 		Set<Spell.Book> books = booksUsed(plan);
 		plan.book = books.isEmpty() ? null : books.iterator().next();
-		if (opt.specTip)
-		{
-			plan.specTip = specTip(plan);
-		}
 		return plan;
 	}
 
-	/** The raid with every fight in its own best gear. */
+	/** Adds up the plan's times with the special attacks in them. */
+	private static void useSpecs(RaidPlan plan, List<Fight> fights, java.util.function.Function<Specials.Plain[], Specials.Outcome> how)
+	{
+		Specials.Plain[] plain = new Specials.Plain[fights.size()];
+		Map<RaidPlan.Kill, Integer> order = new LinkedHashMap<>();
+		for (RaidPlan.Kill kill : plan.kills)
+		{
+			int i = fights.indexOf(kill.fight);
+			order.put(kill, i);
+			plain[i] = new Specials.Plain(kill.group, kill.loadout, kill.seconds);
+		}
+		plan.total(fights);
+		plan.use(how.apply(plain), order);
+	}
+
+	/** Lists the weapons whose special attack is used, and packs the ones that are along for nothing else. */
+	private void listSpecs(RaidPlan plan, Kit k)
+	{
+		Map<Gear, List<String>> used = new LinkedHashMap<>();
+		for (RaidPlan.Kill kill : plan.kills)
+		{
+			if (kill.fight.part.provided == null)
+			{
+				kill.specs.forEach(u -> RaidPlanner.note(used, u.weapon, kill.fight.part.name));
+			}
+			if (kill.fight.part.core)
+			{
+				plan.downs.forEach(d -> d.swings.stream().filter(x -> x.spec || k.specs.contains(x.weapon))
+					.forEach(x -> RaidPlanner.note(used, x.weapon, kill.fight.part.name)));
+			}
+		}
+		Specials.Plain[] plain = plain(assign(k));
+		List<Gear> along = along(k, true);
+		double saved = specials(k, plain, along).saved;
+		used.forEach((w, on) ->
+		{
+			List<Gear> without = new ArrayList<>(along);
+			without.remove(w);
+			boolean carried = !k.specs.contains(w);
+			RaidPlan.SpecItem item = new RaidPlan.SpecItem(w, carried, saved - specials(k, plain, without).saved);
+			item.usedOn.addAll(on);
+			plan.specs.add(item);
+			if (!carried)
+			{
+				RaidPlan.addOnce(plan.inventory, w);
+			}
+		});
+		plan.specs.sort(Comparator.comparingDouble(x -> -x.saves));
+	}
+
+	private static void note(Map<Gear, List<String>> used, Gear weapon, String on)
+	{
+		List<String> l = used.computeIfAbsent(weapon, w -> new ArrayList<>());
+		if (!l.contains(on))
+		{
+			l.add(on);
+		}
+	}
+
+	/** The raid with every fight in its own best gear, and every special attack weapon along. */
 	private double unlimited()
 	{
 		double[] t = new double[fights.size()];
+		Specials.Plain[] plain = new Specials.Plain[t.length];
 		for (int i = 0; i < t.length; i++)
 		{
-			double best = Rater.CANT_KILL;
+			t[i] = Rater.CANT_KILL;
 			for (Group g : GROUPS)
 			{
-				best = Math.min(best, ideal.get(g)[i]);
+				if (ideal.get(g)[i] < t[i])
+				{
+					t[i] = ideal.get(g)[i];
+					plain[i] = new Specials.Plain(g, idealGear.get(g)[i], t[i]);
+				}
 			}
-			t[i] = best;
 		}
-		return sum(t);
+		return sum(t) - specials.plan(plain, owned, (i, g) -> idealGear.get(g)[i] == null ? plain[i].loadout : idealGear.get(g)[i],
+			opt.maxSpecs > 0, Options.FULL).saved;
 	}
 
 	/** Fills the slots damage doesn't care about, sorts out the ammo slot, and splits worn from carried. */
@@ -1912,99 +2148,16 @@ public final class RaidPlanner
 		}
 	}
 
-	/** The spec weapon that saves the most with one spec at the start of each boss, or null if none saves a slot's worth. */
-	private RaidPlan.SpecTip specTip(RaidPlan plan) throws InterruptedException
-	{
-		List<Gear> specs = new ArrayList<>();
-		Set<String> names = new LinkedHashSet<>();
-		for (Gear g : owned)
-		{
-			String n = g.name().replaceAll("\\s*\\(p\\+*\\)$", "");
-			if (g.slot == Slots.WEAPON && DpsCalc.SPEC_COSTS.containsKey(n) && names.add(n))
-			{
-				specs.add(g);
-			}
-		}
-		List<Gear> have = plan.allItems();
-		List<Callable<RaidPlan.SpecTip>> jobs = new ArrayList<>();
-		for (Gear w : specs)
-		{
-			jobs.add(() ->
-			{
-				double saves = 0;
-				List<String> bosses = new ArrayList<>();
-				for (RaidPlan.Kill k : plan.kills)
-				{
-					if (!k.fight.part.boss || k.fight.room.timeShared)
-					{
-						continue;
-					}
-					double s = specSaving(k, w) * k.fight.share;
-					if (s > 1)
-					{
-						saves += s;
-						bosses.add(k.fight.part.name);
-					}
-				}
-				return new RaidPlan.SpecTip(w, have.contains(w), saves, bosses);
-			});
-		}
-		RaidPlan.SpecTip best = null;
-		for (RaidPlan.SpecTip tip : runAll(jobs))
-		{
-			double worth = tip.saves - (tip.carried ? 0 : opt.minSaving);
-			if (worth > 0 && (best == null || worth > best.saves - (best.carried ? 0 : opt.minSaving)))
-			{
-				best = tip;
-			}
-		}
-		return best;
-	}
-
-	/** Seconds one spec with this weapon saves on a kill, in the armour already worn (misses included). */
-	private double specSaving(RaidPlan.Kill k, Gear spec)
-	{
-		boolean fits = false;
-		for (Group g : GROUPS)
-		{
-			fits |= g == k.group && !rater.styles(spec, g).isEmpty();
-		}
-		if (!fits)
-		{
-			return 0;
-		}
-		List<Gear> gear = new ArrayList<>();
-		for (int s = 0; s < Slots.COUNT; s++)
-		{
-			RaidPlan.addOnce(gear, k.loadout.get(s));
-		}
-		RaidPlan.addOnce(gear, spec);
-		Optimizer o = new Optimizer(gear, player, k.fight.target);
-		for (int s = 0; s < Slots.COUNT; s++)
-		{
-			if (s != Slots.AMMO && k.loadout.get(s) != null)
-			{
-				o.lock(s, k.loadout.get(s));
-			}
-		}
-		if (dart != null)
-		{
-			o.lock(Slots.DARTS, dart);
-		}
-		o.setMaxSpecs(1);
-		Optimizer.Result r = o.best(k.group);
-		return r == null || r.specPlan == null || r.specPlan.best == null ? 0 : Math.max(0, r.specPlan.noSpecTtk - r.specPlan.best.ttk);
-	}
-
 	// ------------------------------------------------------------------ the gear you're carrying
 
 	/**
 	 * How the raid goes with exactly this gear: every fight uses the best that can be put on from it.
 	 *
+	 * @param opt    whether to count special attacks, and liquid adrenaline
 	 * @param loaded darts to assume inside a blowpipe (they can't be seen from outside), or null for the best carried
 	 */
 	public static RaidPlan evaluate(List<Gear> carried, PlayerSetup player, List<Fight> fights, Spell.Book book,
-		Gear loaded, Map<String, Gear> provided, ExecutorService pool) throws InterruptedException
+		Gear loaded, Options opt, Map<String, Gear> provided, ExecutorService pool) throws InterruptedException
 	{
 		RaidPlan plan = new RaidPlan();
 		PlayerSetup p = withBook(player, book);
@@ -2051,7 +2204,12 @@ public final class RaidPlanner
 				k.loadout.set(Slots.AMMO, ammo);
 			}
 		}
-		plan.total(fights);
+		Map<Group, Loadout> longest = new EnumMap<>(Group.class);
+		plan.kills.stream().filter(k -> k.fight.part.provided == null).sorted(Comparator.comparingDouble(k -> k.seconds))
+			.forEach(k -> longest.put(k.group, k.loadout));
+		Specials specials = new Specials(fights, player, rater, dart, opt.adrenaline, provided);
+		useSpecs(plan, fights, x -> specials.plan(x, carried,
+			(i, g) -> x[i].group == g || !longest.containsKey(g) ? x[i].loadout : longest.get(g), opt.maxSpecs > 0, Options.FULL));
 		Set<Spell.Book> books = booksUsed(plan);
 		plan.book = books.isEmpty() ? null : books.iterator().next();
 		return plan;

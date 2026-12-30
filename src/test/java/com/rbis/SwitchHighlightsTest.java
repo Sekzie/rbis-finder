@@ -49,7 +49,7 @@ public class SwitchHighlightsTest
 			"Occult necklace", "Primordial boots", "Berserker ring (i)", "Dragon pickaxe", "Trident of the seas", "Rada's blessing 4");
 		List<Fight> fights = TestGear.fights(RaidType.COX, 1);
 		// carried gear, the way Read My Gear works it out
-		plan = RaidPlanner.evaluate(owned, TestGear.player(), fights, null, null, TestGear.provided(), pool);
+		plan = RaidPlanner.evaluate(owned, TestGear.player(), fights, null, null, new RaidPlanner.Options(), TestGear.provided(), pool);
 	}
 
 	@AfterClass

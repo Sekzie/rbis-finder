@@ -18,6 +18,8 @@ public final class RaidRoom
 	public final boolean timeShared;
 	/** Rooms with the same place are one fight without a break in between, so the switch limit counts across them. */
 	public String place;
+	/** Special attack energy isn't filled up before this room (Chambers of Xeric). */
+	public boolean keepsEnergy;
 
 	RaidRoom(String name, String note, boolean timeShared, RaidPart... parts)
 	{

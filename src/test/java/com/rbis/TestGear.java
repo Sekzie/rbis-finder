@@ -156,14 +156,18 @@ final class TestGear
 				+ " on " + e.usedOn);
 		}
 		System.out.println("  ammo: " + p.ammoNote);
-		if (p.specTip != null)
+		p.specs.forEach(x -> System.out.println("  spec: " + x.weapon + " saves " + time(x.saves) + " on " + x.usedOn + (x.carried ? " (carried)" : "")));
+		for (RaidPlan.Down d : p.downs)
 		{
-			System.out.println("  spec: " + p.specTip.weapon + " saves " + time(p.specTip.saves) + " on " + p.specTip.bosses + (p.specTip.carried ? " (carried)" : ""));
+			StringBuilder sb = new StringBuilder("  down to " + Math.round(100 - d.done * 100) + "%:");
+			d.swings.forEach(x -> sb.append(" ").append(x.weapon).append(x.spec ? " SPEC" : "").append(" x").append(x.count).append(";"));
+			System.out.println(sb);
 		}
 		for (RaidPlan.Kill k : p.kills)
 		{
 			System.out.printf("    %-26s %-7s %-28s %-14s %6.2f dps %5.1f%% %8s%n", k.fight.part.name, k.group, k.loadout.weapon(),
 				k.loadout.spell == null ? k.loadout.style.name : k.loadout.spell.displayName, k.eval.dps, k.eval.accuracy * 100, time(k.seconds));
+			k.specs.forEach(u -> System.out.println("        SPEC " + u.weapon + " x" + u.count + (u.lowersDefence ? " (defence)" : "") + " fight saves " + time(k.specSaves)));
 		}
 		p.impossible.forEach(f -> System.out.println("    CAN'T KILL " + f.part.name));
 	}

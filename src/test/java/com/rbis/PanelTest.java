@@ -78,9 +78,8 @@ public class PanelTest
 	{
 		RaidRequest q = asked;
 		List<Fight> fights = TestGear.fights(q.raid, q.party, q.skippedRooms.toArray(new String[0]));
-		q.options.specTip = false;
 		RaidPlan plan = new RaidPlanner(OWNED, TestGear.player(), fights, q.options, TestGear.provided(), POOL).plan();
-		RaidPlan now = q.readGear ? RaidPlanner.evaluate(OWNED, TestGear.player(), fights, null, null, TestGear.provided(), POOL) : null;
+		RaidPlan now = q.readGear ? RaidPlanner.evaluate(OWNED, TestGear.player(), fights, null, null, q.options, TestGear.provided(), POOL) : null;
 		ui(() -> panel.show(q, plan, now, OWNED, null, "test", "Done."));
 	}
 
@@ -303,5 +302,29 @@ public class PanelTest
 			assertEquals(2, FakeGame.all(panel, JLabel.class, l -> l.getText() != null && l.getText().matches(". Elidinis P2 \\(praying \\w+\\)")).size());
 			assertEquals(1, FakeGame.all(panel, JLabel.class, l -> l.getText() != null && l.getText().endsWith("Akkha's Shadow x4")).size());
 		});
+	}
+
+	/** Special attacks are on by default, and the core says what to do on each down. */
+	@Test
+	public void specialAttacksAreShown() throws Exception
+	{
+		ui(() ->
+		{
+			panel.initState("raid=TOA\nskip.TOA=Path of Apmeken|Kephri|Akkha|Akkha's shadows|Zebak\n", s -> { });
+			FakeGame.press(panel, "Find Raid Setup");
+		});
+		assertEquals(2, asked.options.maxSpecs);
+		assertTrue(asked.options.adrenaline);
+		answer();
+		ui(() -> FakeGame.click(panel, "Elidinis' core"));
+		assertEquals(1, FakeGame.all(panel, JLabel.class, l -> l.getText() != null && l.getText().contains(">Down 1<")).size());
+		String[] saved = new String[1];
+		ui(() ->
+		{
+			panel.initState("raid=TOA\nspecs=0\nadrenaline=false\n", s -> saved[0] = s);
+			FakeGame.press(panel, "Find Raid Setup");
+		});
+		assertEquals(0, asked.options.maxSpecs);
+		assertTrue(!asked.options.adrenaline);
 	}
 }

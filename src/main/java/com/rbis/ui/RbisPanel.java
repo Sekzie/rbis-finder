@@ -51,6 +51,8 @@ public class RbisPanel extends PluginPanel
 	private final JPanel toaRows = Ui.column();
 	private final JComboBox<String> swaps = new JComboBox<>();
 	private final JSpinner extras = new JSpinner(new SpinnerNumberModel(3, 0, 10, 1));
+	private final JSpinner specs = new JSpinner(new SpinnerNumberModel(2, 0, 4, 1));
+	private final JCheckBox adrenaline = new JCheckBox("", true);
 	private final JSpinner saving = new JSpinner(new SpinnerNumberModel(3, 0, 60, 1));
 	private final JComboBox<RaidRequest.Boost> boost = new JComboBox<>(RaidRequest.Boost.values());
 	private final JComboBox<String> book = new JComboBox<>(new String[]{"Best", "Standard", "Ancient", "Arceuus"});
@@ -106,6 +108,7 @@ public class RbisPanel extends PluginPanel
 		Ui.add(toaRows, Ui.row("Invocation", invocation, "Raid level"));
 		Ui.add(toaRows, Ui.row("Path level", pathLevel, "How many paths were done before each boss (0 to 6)"));
 		Ui.add(toaRows, Ui.row("P2 Warden", warden, "The Warden you power up for phase 2. Elidinis needs magic and ranged in turn, Tumeken only ranged."));
+		Ui.add(toaRows, Ui.row("Liquid adrenaline", adrenaline, "Two doses for the Wardens, so special attacks cost half until phase 3. It's in the Power supplies."));
 		top.add(toaRows);
 		toaRows.setAlignmentX(LEFT_ALIGNMENT);
 		swaps.addItem("1-way (weapon only)");
@@ -118,6 +121,7 @@ public class RbisPanel extends PluginPanel
 		Ui.add(top, Ui.row("Max switches", swaps, "The most items to click when changing from one style to another. Fewer are used when that's just as good."));
 		Ui.add(top, Ui.row("Max extra items", extras,
 			"The most items for single rooms on top of that, like a salve amulet or a second weapon. A pickaxe for the Guardians doesn't count."));
+		Ui.add(top, Ui.row("Max spec weapons", specs, "The most weapons to bring only for their special attack, to lower Defence or for damage. 0 leaves special attacks out completely."));
 		Ui.add(top, Ui.row("Worth a slot (sec)", saving, "Every item you carry, switches included, has to save at least this many seconds over the raid. Higher means fewer items but slower kills."));
 		Ui.add(top, Ui.row("Potions", boost, "Auto: overloads in Chambers, smelling salts in Tombs, your own potions in Theatre"));
 		Ui.add(top, Ui.row("Spellbook", book, "Spells to choose from. Powered staves work on any."));
@@ -178,6 +182,8 @@ public class RbisPanel extends PluginPanel
 		swaps.addActionListener(e -> changed());
 		extras.addChangeListener(e -> changed());
 		saving.addChangeListener(e -> changed());
+		specs.addChangeListener(e -> changed());
+		adrenaline.addActionListener(e -> changed());
 		boost.addActionListener(e -> changed());
 		book.addActionListener(e -> changed());
 		overrides.setOnChange(this::changed);
@@ -214,6 +220,8 @@ public class RbisPanel extends PluginPanel
 			swaps.setSelectedIndex(number(p, "swaps", 3));
 			extras.setValue(number(p, "extras", 3));
 			saving.setValue(number(p, "saving", 3));
+			specs.setValue(number(p, "specs", 2));
+			adrenaline.setSelected(Boolean.parseBoolean(p.getProperty("adrenaline", "true")));
 			boost.setSelectedItem(RaidRequest.Boost.valueOf(p.getProperty("boost", "AUTO")));
 			book.setSelectedIndex(number(p, "book", 0));
 			for (RaidType t : RaidType.values())
@@ -258,6 +266,8 @@ public class RbisPanel extends PluginPanel
 		p.setProperty("swaps", String.valueOf(swaps.getSelectedIndex()));
 		p.setProperty("extras", extras.getValue().toString());
 		p.setProperty("saving", saving.getValue().toString());
+		p.setProperty("specs", specs.getValue().toString());
+		p.setProperty("adrenaline", String.valueOf(adrenaline.isSelected()));
 		p.setProperty("boost", ((RaidRequest.Boost) boost.getSelectedItem()).name());
 		p.setProperty("book", String.valueOf(book.getSelectedIndex()));
 		skipped.forEach((t, s) -> p.setProperty("skip." + t, String.join("|", s)));
@@ -375,6 +385,8 @@ public class RbisPanel extends PluginPanel
 		q.options.maxSwitch = s == swaps.getItemCount() - 1 ? RaidPlanner.Options.FULL : s + 1;
 		q.options.maxExtras = (int) extras.getValue();
 		q.options.minSaving = (int) saving.getValue();
+		q.options.maxSpecs = (int) specs.getValue();
+		q.options.adrenaline = adrenaline.isSelected();
 		q.options.book = book.getSelectedIndex() == 0 ? null : Spell.Book.valueOf(((String) book.getSelectedItem()).toUpperCase());
 		overrides.apply(q.options);
 		q.readGear = readGear;

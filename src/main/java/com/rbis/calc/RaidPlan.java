@@ -26,6 +26,10 @@ public final class RaidPlan
 		public final DpsCalc.Eval eval;
 		/** Seconds for your share of it (in a time-shared room: the time spent on this form). */
 		public double seconds;
+		/** Special attacks to open with, in order (already in {@link #seconds}). */
+		public List<SpecUse> specs = new ArrayList<>();
+		/** Seconds those save. */
+		public double specSaves;
 
 		Kill(Fight fight, Group group, Loadout loadout, DpsCalc.Eval eval, double seconds)
 		{
@@ -58,21 +62,76 @@ public final class RaidPlan
 		}
 	}
 
-	/** A special attack weapon worth bringing: what one spec on each boss saves. */
-	public static final class SpecTip
+	/** A special attack to use on a boss, one or more times. */
+	public static final class SpecUse
 	{
 		public final Gear weapon;
-		/** Already part of the plan, so it takes no extra slot. */
+		public final Group group;
+		/** Everything worn for it. */
+		public final Loadout loadout;
+		public final int count;
+		public final boolean lowersDefence;
+
+		SpecUse(Gear weapon, Group group, Loadout loadout, int count, boolean lowersDefence)
+		{
+			this.weapon = weapon;
+			this.group = group;
+			this.loadout = loadout;
+			this.count = count;
+			this.lowersDefence = lowersDefence;
+		}
+	}
+
+	/** Attacks on the Warden's core: a special attack or normal hits, some number of times. */
+	public static final class Swing
+	{
+		public final Gear weapon;
+		public final Group group;
+		public final Loadout loadout;
+		public final int count;
+		public final boolean spec;
+
+		Swing(Gear weapon, Group group, Loadout loadout, int count, boolean spec)
+		{
+			this.weapon = weapon;
+			this.group = group;
+			this.loadout = loadout;
+			this.count = count;
+			this.spec = spec;
+		}
+	}
+
+	/** One time the Warden goes down: what to hit its core with, in order. */
+	public static final class Down
+	{
+		public final List<Swing> swings;
+		/** How much of the core is gone by the end of it (1 = destroyed). */
+		public final double done;
+		/** The core only just goes: a few ticks lost and it takes another down. */
+		public final boolean tight;
+
+		Down(List<Swing> swings, double done, boolean tight)
+		{
+			this.tight = tight;
+			this.swings = swings;
+			this.done = done;
+		}
+	}
+
+	/** A special attack weapon the plan uses, and what that's worth over the raid. */
+	public static final class SpecItem
+	{
+		public final Gear weapon;
+		/** Along for its normal attacks anyway, so it takes no slot of its own. */
 		public final boolean carried;
 		public final double saves;
-		public final List<String> bosses;
+		public final List<String> usedOn = new ArrayList<>();
 
-		SpecTip(Gear weapon, boolean carried, double saves, List<String> bosses)
+		SpecItem(Gear weapon, boolean carried, double saves)
 		{
 			this.weapon = weapon;
 			this.carried = carried;
 			this.saves = saves;
-			this.bosses = bosses;
 		}
 	}
 
@@ -94,7 +153,10 @@ public final class RaidPlan
 	public String ammoNote = "";
 	/** Ammo kept inside Dizana's quiver, or null. */
 	public Gear quiverAmmo;
-	public SpecTip specTip;
+	/** The special attack weapons in use, the most useful first. */
+	public final List<SpecItem> specs = new ArrayList<>();
+	/** The phase 2 Warden, down by down (empty when it isn't part of the plan). */
+	public List<Down> downs = new ArrayList<>();
 	/** Spellbook the plan casts from, or null if it needs no spells. */
 	public Spell.Book book;
 
@@ -140,14 +202,11 @@ public final class RaidPlan
 			{
 				continue;
 			}
-			used.add(k.group);
-			for (int s = 0; s < Slots.COUNT; s++)
+			outline(out, used, k.group, k.loadout);
+			k.specs.forEach(u -> outline(out, used, u.group, u.loadout));
+			if (k.fight.part.core)
 			{
-				Gear g = k.loadout.get(s);
-				if (g != null && s != Slots.AMMO)
-				{
-					out.computeIfAbsent(g.name(), n -> EnumSet.noneOf(Group.class)).add(k.group);
-				}
+				downs.forEach(d -> d.swings.forEach(x -> outline(out, used, x.group, x.loadout)));
 			}
 		}
 		if (used.size() > 1)
@@ -155,6 +214,18 @@ public final class RaidPlan
 			out.values().removeIf(used::equals);
 		}
 		return out;
+	}
+
+	private static void outline(Map<String, Set<Group>> out, Set<Group> used, Group group, Loadout l)
+	{
+		used.add(group);
+		for (int s = 0; s < Slots.COUNT; s++)
+		{
+			if (l.get(s) != null && s != Slots.AMMO)
+			{
+				out.computeIfAbsent(l.get(s).name(), n -> EnumSet.noneOf(Group.class)).add(group);
+			}
+		}
 	}
 
 	/** The most items any switch between two styles takes. */
@@ -205,11 +276,20 @@ public final class RaidPlan
 		{
 			addOnce(out, l.loadedDart());
 		}
-		if (specTip != null)
-		{
-			addOnce(out, specTip.weapon);
-		}
 		return out;
+	}
+
+	/** Puts the special attacks into the times. Call after {@link #total}. */
+	void use(Specials.Outcome o, Map<Kill, Integer> order)
+	{
+		order.forEach((k, i) ->
+		{
+			k.seconds *= o.factor[i];
+			k.specs = new ArrayList<>(o.uses.get(i));
+			k.specSaves = o.saves[i];
+		});
+		seconds -= o.saved;
+		downs = o.downs;
 	}
 
 	static void addOnce(List<Gear> list, Gear g)
