@@ -14,6 +14,7 @@ import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import javax.swing.BorderFactory;
 import javax.swing.JCheckBox;
 import javax.swing.JComponent;
@@ -63,74 +64,89 @@ class MonsterList extends JPanel
 			+ (orderNote.isEmpty() ? "" : " " + Ui.escape(orderNote))));
 		JComponent opened = null;
 		String openRoom = null;
-		for (RaidRoom room : rooms)
+		for (int from = 0, to; from < rooms.size(); from = to)
 		{
-			boolean on = !skipped.contains(room.name);
-			boolean single = room.parts.size() == 1;
+			// one fight can be split over several entries (Akkha and his shadows): they share a heading and a tick
+			String place = rooms.get(from).place;
+			to = from + 1;
+			while (to < rooms.size() && rooms.get(to).place.equals(place))
+			{
+				to++;
+			}
+			List<RaidRoom> here = rooms.subList(from, to);
+			boolean on = !skipped.contains(place);
+			boolean single = here.size() == 1 && here.get(0).parts.size() == 1;
 			JComponent below = null;
 			double sum = 0;
-			for (RaidPart part : room.parts)
+			for (RaidRoom room : here)
 			{
-				RaidPlan.Kill k = plan == null ? null : plan.kill(room.name, part.name);
-				sum += k == null ? 0 : k.seconds;
+				for (RaidPart part : room.parts)
+				{
+					RaidPlan.Kill k = plan == null ? null : plan.kill(room.name, part.name);
+					sum += k == null ? 0 : k.seconds;
+				}
 			}
 			JPanel head = new JPanel(new BorderLayout(4, 0));
 			JCheckBox tick = new JCheckBox();
 			tick.setSelected(on);
 			tick.setToolTipText("Count this room");
-			tick.addActionListener(e -> onTick.accept(room.name, tick.isSelected()));
+			tick.addActionListener(e -> onTick.accept(place, tick.isSelected()));
 			head.add(tick, BorderLayout.WEST);
 			head.setBorder(BorderFactory.createEmptyBorder(3, 0, 0, 0));
 			if (!single)
 			{
-				boolean isOpen = on && room.name.equals(open);
-				JPanel title = line((isOpen ? "▾ " : "▸ ") + room.name, sum > 0 ? Ui.time(sum) : "",
-					on ? ColorScheme.BRAND_ORANGE : ColorScheme.MEDIUM_GRAY_COLOR, note(room));
+				boolean isOpen = on && place.equals(open);
+				JPanel title = line((isOpen ? "▾ " : "▸ ") + place, sum > 0 ? Ui.time(sum) : "",
+					on ? ColorScheme.BRAND_ORANGE : ColorScheme.MEDIUM_GRAY_COLOR,
+					note(here.stream().map(r -> r.note).collect(Collectors.joining(" "))));
 				if (on)
 				{
-					clickable(title, room.name);
+					clickable(title, place);
 				}
 				head.add(title, BorderLayout.CENTER);
 				Ui.add(this, head);
 				if (isOpen)
 				{
-					below = Ui.text(plan == null ? Ui.escape(wait) : switchKey(plan, first(plan, room.name)));
+					below = Ui.text(plan == null ? Ui.escape(wait) : switchKey(plan, first(plan, place)));
 					below.setBorder(BorderFactory.createEmptyBorder(2, 4, 4, 0));
 				}
 			}
-			for (RaidPart part : room.parts)
+			for (RaidRoom room : here)
 			{
-				String key = key(room, part);
-				RaidPlan.Kill k = plan == null ? null : plan.kill(room.name, part.name);
-				boolean isOpen = on && key.equals(open);
-				JPanel row = row(room, part, k, on, plan != null, isOpen);
-				if (on)
+				for (RaidPart part : room.parts)
 				{
-					clickable(row, key);
-				}
-				if (single)
-				{
-					head.add(row, BorderLayout.CENTER);
-					Ui.add(this, head);
-				}
-				else
-				{
-					row.setBorder(BorderFactory.createEmptyBorder(1, 22, 1, 0));
-					Ui.add(this, row);
-				}
-				if (isOpen)
-				{
-					below = k != null ? setup.apply(k)
-						: Ui.text(plan == null ? Ui.escape(wait) : "Nothing here can hurt it.");
-					below.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 2, 0, 0, ColorScheme.BRAND_ORANGE),
-						BorderFactory.createEmptyBorder(4, 3, 6, 0)));
+					String key = key(room, part);
+					RaidPlan.Kill k = plan == null ? null : plan.kill(room.name, part.name);
+					boolean isOpen = on && key.equals(open);
+					JPanel row = row(room, part, k, on, plan != null, isOpen);
+					if (on)
+					{
+						clickable(row, key);
+					}
+					if (single)
+					{
+						head.add(row, BorderLayout.CENTER);
+						Ui.add(this, head);
+					}
+					else
+					{
+						row.setBorder(BorderFactory.createEmptyBorder(1, 22, 1, 0));
+						Ui.add(this, row);
+					}
+					if (isOpen)
+					{
+						below = k != null ? setup.apply(k)
+							: Ui.text(plan == null ? Ui.escape(wait) : "Nothing here can hurt it.");
+						below.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 2, 0, 0, ColorScheme.BRAND_ORANGE),
+							BorderFactory.createEmptyBorder(4, 3, 6, 0)));
+					}
 				}
 			}
 			if (below != null)
 			{
 				Ui.add(this, below);
 				opened = below;
-				openRoom = room.name;
+				openRoom = place;
 			}
 		}
 		revalidate();
@@ -146,9 +162,9 @@ class MonsterList extends JPanel
 	}
 
 	/** The first fight of a room, or null when nothing in it can be hurt. */
-	private static RaidPlan.Kill first(RaidPlan plan, String room)
+	private static RaidPlan.Kill first(RaidPlan plan, String place)
 	{
-		return plan.kills.stream().filter(k -> k.fight.room.name.equals(room)).findFirst().orElse(null);
+		return plan.kills.stream().filter(k -> k.fight.room.place.equals(place)).findFirst().orElse(null);
 	}
 
 	/** The fight an open entry stands for: the monster itself, or any fight of an open room (they share their switches). */
@@ -173,9 +189,9 @@ class MonsterList extends JPanel
 			+ "<font color='#6080ff'>magic</font>. Two colours: worn for both. No outline: stays on.";
 	}
 
-	private static String note(RaidRoom room)
+	private static String note(String text)
 	{
-		return "<html><div style='width:220px'>" + Ui.escape(room.note) + "</div></html>";
+		return "<html><div style='width:220px'>" + Ui.escape(text) + "</div></html>";
 	}
 
 	/** One monster: arrow, name (in its style's colour once known), how many, and the time. */
@@ -184,7 +200,7 @@ class MonsterList extends JPanel
 		String many = Ui.count(room, part);
 		String time = k != null ? Ui.time(k.seconds) : on && planned ? "can't hurt" : "";
 		Color c = !on ? ColorScheme.MEDIUM_GRAY_COLOR : k != null ? Ui.color(k.group) : planned ? Ui.WARN : ColorScheme.LIGHT_GRAY_COLOR;
-		return line((open ? "▾ " : "▸ ") + part.name + many, time, c, note(room));
+		return line((open ? "▾ " : "▸ ") + part.name + many, time, c, note(room.note));
 	}
 
 	private static JPanel line(String left, String right, Color c, String tooltip)

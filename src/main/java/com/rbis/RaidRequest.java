@@ -43,7 +43,7 @@ public final class RaidRequest
 	public int invocation = 300;
 	public int pathLevel;
 	public P2Warden warden = P2Warden.ELIDINIS;
-	/** Names of the rooms left out. */
+	/** The rooms left out, by {@link com.rbis.calc.RaidRoom#place}. */
 	public final Set<String> skippedRooms = new HashSet<>();
 	public Boost boost = Boost.AUTO;
 	public final RaidPlanner.Options options = new RaidPlanner.Options();

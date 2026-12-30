@@ -74,7 +74,7 @@ public class RbisPanel extends PluginPanel
 	private final PlanView view;
 	private final Consumer<RaidRequest> onRun;
 	private final Consumer<List<Gear>> onShowInBank;
-	/** Rooms unticked, by raid. */
+	/** Rooms unticked, by raid ({@link com.rbis.calc.RaidRoom#place}). */
 	private final Map<RaidType, Set<String>> skipped = new EnumMap<>(RaidType.class);
 	private Consumer<String> save = s -> { };
 	private BiConsumer<RaidPlan, RaidPlan.Kill> onShow = (p, k) -> { };
@@ -390,7 +390,7 @@ public class RbisPanel extends PluginPanel
 		q.options.book = book.getSelectedIndex() == 0 ? null : Spell.Book.valueOf(((String) book.getSelectedItem()).toUpperCase());
 		overrides.apply(q.options);
 		q.readGear = readGear;
-		if (raids.rooms(q.raid, q.party, q.warden).stream().allMatch(r -> q.skippedRooms.contains(r.name)))
+		if (raids.rooms(q.raid, q.party, q.warden).stream().allMatch(r -> q.skippedRooms.contains(r.place)))
 		{
 			setStatus("Tick at least one room.");
 			return;

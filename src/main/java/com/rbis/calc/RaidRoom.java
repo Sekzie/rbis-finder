@@ -16,7 +16,10 @@ public final class RaidRoom
 	 * the same time on each form, instead of having to kill each one.
 	 */
 	public final boolean timeShared;
-	/** Rooms with the same place are one fight without a break in between, so the switch limit counts across them. */
+	/**
+	 * Rooms with the same place are one fight without a break in between: the switch limit counts across them, and they
+	 * are ticked on or off together.
+	 */
 	public String place;
 	/** Special attack energy isn't filled up before this room (Chambers of Xeric). */
 	public boolean keepsEnergy;

@@ -310,7 +310,7 @@ public class PanelTest
 	{
 		ui(() ->
 		{
-			panel.initState("raid=TOA\nskip.TOA=Path of Apmeken|Kephri|Akkha|Akkha's shadows|Zebak\n", s -> { });
+			panel.initState("raid=TOA\nskip.TOA=Path of Apmeken|Kephri|Akkha|Zebak\n", s -> { });
 			FakeGame.press(panel, "Find Raid Setup");
 		});
 		assertEquals(2, asked.options.maxSpecs);
@@ -326,5 +326,44 @@ public class PanelTest
 		});
 		assertEquals(0, asked.options.maxSpecs);
 		assertTrue(!asked.options.adrenaline);
+	}
+
+	/** Akkha can't be done without his shadows: one tick for the whole fight. */
+	@Test
+	public void akkhaAndHisShadowsShareATick() throws Exception
+	{
+		ui(() -> panel.initState("raid=TOA\n", s -> { }));
+		List<JCheckBox> ticks = FakeGame.all(panel, JCheckBox.class, c -> "Count this room".equals(c.getToolTipText()));
+		assertEquals(6, ticks.size()); // Apmeken, Ba-Ba, Kephri, Akkha, Zebak and the Wardens
+		assertEquals(0, FakeGame.all(panel, JLabel.class, l -> l.getText() != null && l.getText().endsWith("Akkha's shadows")).size());
+		ui(() ->
+		{
+			ticks.get(3).doClick();
+			FakeGame.press(panel, "Find Raid Setup");
+		});
+		assertEquals(Collections.singleton("Akkha"), asked.skippedRooms);
+		answer();
+		assertTrue(shownRooms().stream().noneMatch(r -> r.startsWith("Akkha")));
+		ui(() ->
+		{
+			FakeGame.all(panel, JCheckBox.class, c -> "Count this room".equals(c.getToolTipText())).get(3).doClick();
+			FakeGame.press(panel, "Find Raid Setup");
+		});
+		answer();
+		assertTrue(shownRooms().containsAll(java.util.Arrays.asList("Akkha", "Akkha's shadows")));
+	}
+
+	/** The rooms in the plan on show. */
+	private java.util.Set<String> shownRooms() throws Exception
+	{
+		RaidPlan[] plan = new RaidPlan[1];
+		ui(() ->
+		{
+			panel.setOnShow((p, k) -> plan[0] = p != null ? p : plan[0]);
+			FakeGame.click(panel, "The Wardens");
+		});
+		java.util.Set<String> names = new java.util.HashSet<>();
+		plan[0].kills.forEach(k -> names.add(k.fight.room.name));
+		return names;
 	}
 }
