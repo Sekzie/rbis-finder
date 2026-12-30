@@ -5,7 +5,9 @@ import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,10 +15,11 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.function.IntFunction;
 import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 import net.runelite.api.widgets.WidgetItem;
 import net.runelite.client.ui.overlay.WidgetItemOverlay;
 
-/** Outlines switches in the inventory and on the worn equipment, in a colour for each combat style. */
+/** Outlines switches in the inventory and on the worn equipment, in a colour for each combat style and one for special attacks. */
 class SwitchOverlay extends WidgetItemOverlay
 {
 	private final SwitchHighlights highlights;
@@ -25,21 +28,23 @@ class SwitchOverlay extends WidgetItemOverlay
 	/** An item's picture without its shadow, see-through around the item, or null. */
 	private final IntFunction<BufferedImage> pictureOf;
 	private final Function<Group, Color> colorOf;
+	private final Supplier<Color> specColor;
 	private final IntSupplier thickness;
 	/** Looked up once per item, since this runs every frame. */
 	private final Map<Integer, String> names = new HashMap<>();
-	/** Finished outlines by item and styles, in the current look. */
+	/** Finished outlines by item, styles and whether it's for a special attack, in the current look. */
 	private final Map<List<Object>, BufferedImage> outlines = new HashMap<>();
 	/** The colours and thickness {@link #outlines} were made with. */
 	private List<Object> look;
 
 	SwitchOverlay(SwitchHighlights highlights, IntFunction<String> nameOf, IntFunction<BufferedImage> pictureOf,
-		Function<Group, Color> colorOf, IntSupplier thickness)
+		Function<Group, Color> colorOf, Supplier<Color> specColor, IntSupplier thickness)
 	{
 		this.highlights = highlights;
 		this.nameOf = nameOf;
 		this.pictureOf = pictureOf;
 		this.colorOf = colorOf;
+		this.specColor = specColor;
 		this.thickness = thickness;
 		// over Inventory Tags' outlines
 		setPriority(PRIORITY_HIGHEST);
@@ -51,29 +56,37 @@ class SwitchOverlay extends WidgetItemOverlay
 	public void renderItemOverlay(Graphics2D g, int itemId, WidgetItem item)
 	{
 		Map<String, Set<Group>> items = highlights.items();
-		if (items.isEmpty())
+		if (items.isEmpty() && highlights.specs().isEmpty())
 		{
 			names.clear();
 			outlines.clear();
 			return;
 		}
-		Set<Group> styles = items.get(names.computeIfAbsent(itemId, nameOf::apply));
-		if (styles == null)
+		String name = names.computeIfAbsent(itemId, nameOf::apply);
+		Set<Group> styles = items.getOrDefault(name, Collections.emptySet());
+		boolean spec = highlights.specs().contains(name);
+		if (styles.isEmpty() && !spec)
 		{
 			return;
 		}
 		int thick = thickness.getAsInt();
-		List<Object> now = Arrays.asList(colorOf.apply(Group.MELEE), colorOf.apply(Group.RANGED), colorOf.apply(Group.MAGIC), thick);
+		List<Object> now = Arrays.asList(colorOf.apply(Group.MELEE), colorOf.apply(Group.RANGED), colorOf.apply(Group.MAGIC), specColor.get(), thick);
 		if (!now.equals(look))
 		{
 			look = now;
 			outlines.clear();
 		}
 		// a picture that isn't there yet isn't remembered, so it's asked for again
-		BufferedImage outline = outlines.computeIfAbsent(Arrays.asList(itemId, styles), k ->
+		BufferedImage outline = outlines.computeIfAbsent(Arrays.asList(itemId, styles, spec), k ->
 		{
 			BufferedImage picture = pictureOf.apply(itemId);
-			return picture == null ? null : outline(picture, styles.stream().map(colorOf).toArray(Color[]::new), thick);
+			List<Color> colors = new ArrayList<>();
+			styles.forEach(g2 -> colors.add(colorOf.apply(g2)));
+			if (spec)
+			{
+				colors.add(specColor.get());
+			}
+			return picture == null ? null : outline(picture, colors.toArray(new Color[0]), thick);
 		});
 		if (outline != null)
 		{

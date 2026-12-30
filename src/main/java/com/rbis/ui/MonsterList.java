@@ -181,12 +181,13 @@ class MonsterList extends JPanel
 		{
 			return "Nothing here can hurt it.";
 		}
+		String spec = plan.specWeapons(k).isEmpty() ? "" : " <font color='#ffffff'>White: use its special attack.</font>";
 		if (plan.switches(k).values().stream().distinct().count() == 1)
 		{
-			return "Outlined on your items: everything to wear here. One style does the whole room.";
+			return "Outlined on your items: everything to wear here. One style does the whole room." + spec;
 		}
 		return "Outlined on your items: <font color='#ff4040'>melee</font>, <font color='#00ff00'>ranged</font>, "
-			+ "<font color='#6080ff'>magic</font>. Two colours: worn for both. No outline: stays on.";
+			+ "<font color='#6080ff'>magic</font>. Two colours: worn for both. No outline: stays on." + spec;
 	}
 
 	private static String note(String text)

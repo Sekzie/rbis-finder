@@ -31,6 +31,7 @@ public class OutlinesPanel extends JPanel
 
 	private final JCheckBox on = new JCheckBox("Outline gear in the inventory");
 	private final Map<Group, JButton> colors = new EnumMap<>(Group.class);
+	private final JButton spec = colorButton("Spec colour");
 	private final JSpinner thickness = new JSpinner(new SpinnerNumberModel(2, 1, 4, 1));
 	private final JButton reset = new JButton("Reset colours");
 
@@ -49,28 +50,49 @@ public class OutlinesPanel extends JPanel
 		Ui.add(rows, on);
 		for (Group g : Group.values())
 		{
-			JButton b = new JButton();
-			b.setName(g + " colour");
-			b.setPreferredSize(new Dimension(60, 20));
-			b.setFocusPainted(false);
+			JButton b = colorButton(g + " colour");
 			b.addActionListener(e -> picker.pick(b, RbisConfig.color(config, g), g.label + " outline", c -> save(RbisConfig.colorKey(g), c)));
 			colors.put(g, b);
 			Ui.add(rows, row(g.label, b, "Click to pick the outline's colour"));
 		}
+		spec.addActionListener(e -> picker.pick(spec, config.specColor(), "Special attack outline", c -> save(RbisConfig.SPEC_COLOR, c)));
+		Ui.add(rows, row("Spec", spec, "The outline of weapons to use the special attack of. Click to pick the colour"));
 		Ui.add(rows, row("Thickness", thickness, "How thick the outlines are, in pixels"));
 		thickness.addChangeListener(e -> save("outlineThickness", thickness.getValue()));
 		reset.setFont(Ui.small());
-		reset.setToolTipText("Back to red, green and blue");
+		reset.setToolTipText("Back to red, green, blue and white");
 		reset.addActionListener(e ->
 		{
 			for (Group g : Group.values())
 			{
 				save(RbisConfig.colorKey(g), RbisConfig.defaultColor(g));
 			}
+			save(RbisConfig.SPEC_COLOR, RbisConfig.DEFAULT_SPEC_COLOR);
 		});
 		Ui.add(rows, reset);
 		setLayout(new BorderLayout());
 		add(rows);
+	}
+
+	private static JButton colorButton(String name)
+	{
+		JButton b = new JButton();
+		b.setName(name);
+		b.setPreferredSize(new Dimension(60, 20));
+		b.setFocusPainted(false);
+		return b;
+	}
+
+	private static void show(JButton b, Color c, boolean enabled)
+	{
+		b.setBackground(c);
+		b.setBorder(BorderFactory.createLineBorder(ColorScheme.MEDIUM_GRAY_COLOR));
+		b.setEnabled(enabled);
+	}
+
+	Color specColor()
+	{
+		return config.specColor();
 	}
 
 	/** A row whose label is as wide as the longest one here, so the controls line up. */
@@ -117,12 +139,8 @@ public class OutlinesPanel extends JPanel
 		thickness.setValue(Math.max(1, Math.min(4, config.outlineThickness())));
 		thickness.setEnabled(outlined);
 		reset.setEnabled(outlined);
-		colors.forEach((g, b) ->
-		{
-			b.setBackground(RbisConfig.color(config, g));
-			b.setBorder(BorderFactory.createLineBorder(ColorScheme.MEDIUM_GRAY_COLOR));
-			b.setEnabled(outlined);
-		});
+		colors.forEach((g, b) -> show(b, RbisConfig.color(config, g), outlined));
+		show(spec, config.specColor(), outlined);
 		refreshing = false;
 		onRefresh.accept(outlined);
 	}

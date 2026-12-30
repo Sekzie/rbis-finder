@@ -25,7 +25,7 @@ a time. RBIS uses BIS Finder's damage calculator, item data and monster data.
 - **Read My Gear:** the kill time of what you're wearing and carrying now, compared to the best plan.
 - **Overrides:** lock in your own gear, ammo or darts and plan around them.
 - **Outlines in the game:** the gear for the room you're in is outlined in your inventory and worn equipment: red for
-  melee, green for ranged, blue for magic, or colours you pick. Items used by two styles get both. You can turn it off.
+  melee, green for ranged, blue for magic, white for special attack weapons, or colours you pick. Items used by two styles get both. You can turn it off.
 - **Show in bank:** a bank tab with just the plan's items (needs RuneLite's Bank Tags plugin).
 
 ## What the times mean

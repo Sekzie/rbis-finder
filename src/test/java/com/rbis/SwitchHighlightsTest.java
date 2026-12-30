@@ -184,7 +184,7 @@ public class SwitchHighlightsTest
 		item.setRGB(18, 16, -1);
 		Color[] color = {Color.RED};
 		int[] thick = {1};
-		SwitchOverlay overlay = new SwitchOverlay(shown(guardian), id -> pickaxe, id -> item, g -> color[0], () -> thick[0]);
+		SwitchOverlay overlay = new SwitchOverlay(shown(guardian), id -> pickaxe, id -> item, g -> color[0], () -> Color.WHITE, () -> thick[0]);
 		for (Color c : new Color[]{Color.RED, Color.PINK})
 		{
 			for (int t = 1; t <= 4; t++)
@@ -199,6 +199,38 @@ public class SwitchHighlightsTest
 		}
 	}
 
+	/** A weapon that's only there for its special attack is white; one you also fight with has both colours. */
+	@Test
+	public void specWeaponsHaveTheirOwnColour() throws Exception
+	{
+		List<Gear> owned = TestGear.gear("Osmumten's fang", "Dragon defender", "Fire cape", "Amulet of fury", "Primordial boots",
+			"Dragon warhammer", "Dragon claws", "Dragon pickaxe");
+		RaidPlan p = RaidPlanner.evaluate(owned, TestGear.player(), TestGear.fights(RaidType.COX, 1), null, null, new RaidPlanner.Options(),
+			TestGear.provided(), pool);
+		RaidPlan.Kill tekton = p.kill("Tekton", "Tekton");
+		SwitchHighlights h = new SwitchHighlights();
+		h.show(p, null);
+		assertTrue(h.specs().isEmpty());
+		h.tick(Collections.singletonList("Tekton"));
+		assertTrue(h.specs().contains("Dragon warhammer"));
+		BufferedImage item = new BufferedImage(36, 32, BufferedImage.TYPE_INT_ARGB);
+		item.setRGB(18, 16, -1);
+		Color[] spec = {Color.WHITE};
+		String[] names = {"", "Dragon warhammer", tekton.loadout.get(Slots.CAPE).name(), "Shark"};
+		SwitchOverlay overlay = new SwitchOverlay(h, id -> names[id], id -> item, g -> Color.RED, () -> spec[0], () -> 1);
+		for (Color c : new Color[]{Color.WHITE, Color.PINK})
+		{
+			spec[0] = c;
+			int[] want = {0, c.getRGB(), Color.RED.getRGB(), 0};
+			for (int id = 1; id <= 3; id++)
+			{
+				BufferedImage screen = new BufferedImage(60, 60, BufferedImage.TYPE_INT_ARGB);
+				overlay.renderItemOverlay(screen.createGraphics(), id, new WidgetItem(id, 1, new Rectangle(10, 10, 36, 32), null, null));
+				assertEquals(names[id], want[id], screen.getRGB(28, 25));
+			}
+		}
+	}
+
 	/** RuneLite's own Inventory Tags uses the default priority; whatever is sorted later is drawn on top. */
 	@Test
 	@SuppressWarnings("unchecked")
@@ -206,7 +238,7 @@ public class SwitchHighlightsTest
 	{
 		Field f = OverlayManager.class.getDeclaredField("OVERLAY_COMPARATOR");
 		f.setAccessible(true);
-		Overlay ours = new SwitchOverlay(new SwitchHighlights(), id -> "", id -> null, g -> Color.RED, () -> 2);
+		Overlay ours = new SwitchOverlay(new SwitchHighlights(), id -> "", id -> null, g -> Color.RED, () -> Color.WHITE, () -> 2);
 		Overlay tags = new WidgetItemOverlay()
 		{
 			@Override

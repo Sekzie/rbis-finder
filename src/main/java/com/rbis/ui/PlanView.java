@@ -19,9 +19,11 @@ import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import javax.swing.BorderFactory;
 import javax.swing.ButtonGroup;
 import javax.swing.JButton;
@@ -41,9 +43,12 @@ class PlanView
 
 	private final ItemManager itemManager;
 	private final SpriteManager spriteManager;
+	private final Supplier<Color> specColor;
 
-	PlanView(ItemManager itemManager, SpriteManager spriteManager)
+	/** @param specColor the outline of special attack weapons */
+	PlanView(ItemManager itemManager, SpriteManager spriteManager, Supplier<Color> specColor)
 	{
+		this.specColor = specColor;
 		this.itemManager = itemManager;
 		this.spriteManager = spriteManager;
 	}
@@ -240,8 +245,12 @@ class PlanView
 		Loadout l = p.wornFor(k);
 		JPanel out = Ui.column();
 		JPanel holder = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
-		holder.add(new EquipmentGrid(l, q.readGear ? Collections.emptyMap() : q.options.locks.getOrDefault(k.group, Collections.emptyMap()),
-			itemManager, spriteManager));
+		EquipmentGrid grid = new EquipmentGrid(l, q.readGear ? Collections.emptyMap() : q.options.locks.getOrDefault(k.group, Collections.emptyMap()),
+			itemManager, spriteManager);
+		Map<Gear, String> specs = new LinkedHashMap<>();
+		p.specs(k).forEach((g, n) -> specs.put(g, "Special attack: " + g.displayName + " x" + n));
+		SpecIcons.add(grid, specs, specColor, itemManager);
+		holder.add(grid);
 		Ui.add(out, holder);
 
 		String weapon = "<b>" + Ui.escape(l.weapon().displayName) + "</b>";

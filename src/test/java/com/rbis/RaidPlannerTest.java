@@ -345,6 +345,10 @@ public class RaidPlannerTest
 		List<RaidPlan.SpecUse> tekton = p.kill("Tekton", "Tekton").specs;
 		assertEquals("Dragon warhammer", tekton.get(0).weapon.name());
 		assertTrue(tekton.get(0).lowersDefence);
+		RaidPlan.Kill k = p.kill("Tekton", "Tekton");
+		assertTrue(p.specWeapons(k).contains("Dragon warhammer"));
+		assertTrue("only its own colour", !p.switches(k).containsKey("Dragon warhammer"));
+		assertTrue(p.switches(k).containsKey(k.loadout.weapon().name()));
 	}
 
 	/** The wiki's own example: five dagger specs and one more attack in the first 21 ticks of the core. */
@@ -372,7 +376,7 @@ public class RaidPlannerTest
 		assertTrue(sober.seconds > dagger.seconds);
 		assertEquals(4, sober.downs.get(0).swings.stream().filter(x -> x.spec).mapToInt(x -> x.count).sum(), 1);
 		// the dagger is outlined with the rest of what's worn there
-		assertTrue(dagger.switches(dagger.kill("The Wardens", "Elidinis' core")).containsKey("Dragon dagger"));
+		assertTrue(dagger.specWeapons(dagger.kill("The Wardens", "Elidinis' core")).contains("Dragon dagger"));
 	}
 
 	@Test

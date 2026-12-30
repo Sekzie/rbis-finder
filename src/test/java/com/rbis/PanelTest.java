@@ -283,6 +283,7 @@ public class PanelTest
 			FakeGame.press(panel, "Reset colours");
 			assertEquals(Color.GREEN, set.get("rangedColor"));
 			assertEquals(Color.RED, set.get("meleeColor"));
+			assertEquals(Color.WHITE, set.get("specColor"));
 			FakeGame.press(panel, "Outline gear in the inventory");
 			assertEquals(false, set.get("highlightSwitches"));
 			assertEquals(1, FakeGame.all(panel, JToggleButton.class, b -> b.getText().startsWith("Outlines: off")).size());

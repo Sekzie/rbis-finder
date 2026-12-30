@@ -91,7 +91,7 @@ public class RbisPanel extends PluginPanel
 		Consumer<List<Gear>> onShowInBank)
 	{
 		this.raids = raids;
-		this.view = new PlanView(itemManager, spriteManager);
+		this.view = new PlanView(itemManager, spriteManager, outlines::specColor);
 		this.onRun = onRun;
 		this.onShowInBank = onShowInBank;
 		for (RaidType t : RaidType.values())
@@ -201,6 +201,7 @@ public class RbisPanel extends PluginPanel
 	public void refreshOutlines()
 	{
 		outlines.refresh();
+		repaint(); // the spec weapon's tile has the outline's colour
 	}
 
 	/** Fills the panel in as it was left, and saves every later change. */

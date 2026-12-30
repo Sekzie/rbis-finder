@@ -21,6 +21,7 @@ class SwitchHighlights
 	private RaidPlan.Kill near;
 	private int unseen;
 	private Map<String, Set<Group>> items = Collections.emptyMap();
+	private Set<String> specs = Collections.emptySet();
 
 	/** @param open the fight open in the panel, or null */
 	void show(RaidPlan plan, RaidPlan.Kill open)
@@ -82,11 +83,18 @@ class SwitchHighlights
 	{
 		RaidPlan.Kill k = near != null ? near : open;
 		items = plan == null || k == null ? Collections.emptyMap() : plan.switches(k);
+		specs = plan == null || k == null ? Collections.emptySet() : plan.specWeapons(k);
 	}
 
 	/** The styles to outline each item in, by its plain name (see {@link RaidPlan#switches}). */
 	Map<String, Set<Group>> items()
 	{
 		return items;
+	}
+
+	/** The weapons to outline for their special attack, by plain name. */
+	Set<String> specs()
+	{
+		return specs;
 	}
 }

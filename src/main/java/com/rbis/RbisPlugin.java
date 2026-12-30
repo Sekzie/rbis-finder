@@ -187,7 +187,7 @@ public class RbisPlugin extends Plugin
 		panel.initState(config.panelState(), s -> configManager.setConfiguration(RbisConfig.GROUP, "panelState", s));
 		panel.initOutlines(config, (key, value) -> configManager.setConfiguration(RbisConfig.GROUP, key, value), this::pickColor);
 		panel.setOnShow((p, k) -> clientThread.invokeLater(() -> highlights.show(p, k)));
-		overlay = new SwitchOverlay(highlights, this::gearName, this::picture, g -> RbisConfig.color(config, g), config::outlineThickness);
+		overlay = new SwitchOverlay(highlights, this::gearName, this::picture, g -> RbisConfig.color(config, g), config::specColor, config::outlineThickness);
 		if (config.highlightSwitches())
 		{
 			overlayManager.add(overlay);

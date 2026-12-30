@@ -193,7 +193,8 @@ public final class RaidPlan
 	/**
 	 * The items to outline for a fight's room and the styles they're worn for, by the item's plain name: a trident becomes a
 	 * different item after its first cast, and has to stay recognised. With several styles, items every one of them keeps
-	 * on are left out; a room done in one style has everything worn there. The ammo slot is never included.
+	 * on are left out; a room done in one style has everything worn there. The ammo slot is never included, and neither is a
+	 * weapon that's only there for its special attack (see {@link #specWeapons}).
 	 */
 	public Map<String, Set<Group>> switches(Kill kill)
 	{
@@ -205,11 +206,11 @@ public final class RaidPlan
 			{
 				continue;
 			}
-			outline(out, used, k.group, k.loadout);
-			k.specs.forEach(u -> outline(out, used, u.group, u.loadout));
+			outline(out, used, k.group, k.loadout, false);
+			k.specs.forEach(u -> outline(out, used, u.group, u.loadout, true));
 			if (k.fight.part.core)
 			{
-				downs.forEach(d -> d.swings.forEach(x -> outline(out, used, x.group, x.loadout)));
+				downs.forEach(d -> d.swings.forEach(x -> outline(out, used, x.group, x.loadout, x.spec)));
 			}
 		}
 		if (used.size() > 1)
@@ -219,12 +220,38 @@ public final class RaidPlan
 		return out;
 	}
 
-	private static void outline(Map<String, Set<Group>> out, Set<Group> used, Group group, Loadout l)
+	/** The weapons to do a special attack with in a fight's room, by plain name. */
+	public Set<String> specWeapons(Kill kill)
+	{
+		Set<String> out = new java.util.HashSet<>();
+		for (Kill k : kills)
+		{
+			if (k.fight.room.place.equals(kill.fight.room.place))
+			{
+				specs(k).keySet().forEach(g -> out.add(g.name()));
+			}
+		}
+		return out;
+	}
+
+	/** The weapons to do a special attack with in one fight, and how often. */
+	public Map<Gear, Integer> specs(Kill k)
+	{
+		Map<Gear, Integer> out = new java.util.LinkedHashMap<>();
+		k.specs.forEach(u -> out.merge(u.weapon, u.count, Integer::sum));
+		if (k.fight.part.core)
+		{
+			downs.forEach(d -> d.swings.stream().filter(x -> x.spec).forEach(x -> out.merge(x.weapon, x.count, Integer::sum)));
+		}
+		return out;
+	}
+
+	private static void outline(Map<String, Set<Group>> out, Set<Group> used, Group group, Loadout l, boolean spec)
 	{
 		used.add(group);
 		for (int s = 0; s < Slots.COUNT; s++)
 		{
-			if (l.get(s) != null && s != Slots.AMMO)
+			if (l.get(s) != null && s != Slots.AMMO && !(spec && s == Slots.WEAPON))
 			{
 				out.computeIfAbsent(l.get(s).name(), n -> EnumSet.noneOf(Group.class)).add(group);
 			}

@@ -12,10 +12,12 @@ import net.runelite.client.config.Range;
 public interface RbisConfig extends Config
 {
 	String GROUP = "rbis";
+	String SPEC_COLOR = "specColor";
+	Color DEFAULT_SPEC_COLOR = Color.WHITE;
 
 	@ConfigItem(keyName = "highlightSwitches", name = "Outline gear",
 		description = "Outlines the gear for the room you're in (or have open in the panel) in your inventory and worn equipment: "
-			+ "in a colour for each style", position = 1)
+			+ "in a colour for each style, and one for special attack weapons", position = 1)
 	default boolean highlightSwitches()
 	{
 		return true;
@@ -23,7 +25,7 @@ public interface RbisConfig extends Config
 
 	@Range(min = 1, max = 4)
 	@ConfigItem(keyName = "outlineThickness", name = "Outline thickness", description = "How thick the outlines are, in pixels (1 is as thin as Inventory Tags)",
-		position = 5)
+		position = 6)
 	default int outlineThickness()
 	{
 		return 2;
@@ -45,6 +47,12 @@ public interface RbisConfig extends Config
 	default Color magicColor()
 	{
 		return defaultColor(Group.MAGIC);
+	}
+
+	@ConfigItem(keyName = SPEC_COLOR, name = "Spec colour", description = "The outline of weapons to use the special attack of", position = 5)
+	default Color specColor()
+	{
+		return DEFAULT_SPEC_COLOR;
 	}
 
 	@ConfigItem(keyName = "panelState", name = "", description = "", hidden = true)
