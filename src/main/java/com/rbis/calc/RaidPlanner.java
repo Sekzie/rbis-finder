@@ -106,6 +106,8 @@ public final class RaidPlanner
 	/** Of those, how many get the slow search for special attacks, and how many plans are worked out exactly. */
 	private static final int SETTLED = 8;
 	private static final int EXACT = 3;
+	/** Seconds on one fight that make an extra click worth pointing out. */
+	private static final double WORTH_TELLING = 1;
 	/** Seconds an armour change may lose without special attacks and still be tried with them. */
 	private static final double ARMOUR_LOSS = 20;
 	/** A style this many times slower than the best one is never tried on a fight. */
@@ -217,7 +219,7 @@ public final class RaidPlanner
 	/** A finished plan's seconds plus what its inventory slots are worth: lower is better. */
 	private double worth(RaidPlan p)
 	{
-		return p.seconds + opt.minSaving * p.inventory.size() + 1e4 * p.impossible.size();
+		return p.seconds + opt.minSaving * (p.inventory.size() + RaidPlan.takenOff(p.setups.values())) + 1e4 * p.impossible.size();
 	}
 
 	static Set<Spell.Book> booksUsed(RaidPlan plan)
@@ -889,7 +891,7 @@ public final class RaidPlanner
 		return cost(k) + 1e5 * excess(k);
 	}
 
-	/** Items in the inventory (everything not worn at the start), leaving out required ones. */
+	/** Inventory slots needed: everything not worn at the start except required items, and room for what a style takes off. */
 	private int carried(Kit k)
 	{
 		Set<Gear> all = new LinkedHashSet<>();
@@ -916,7 +918,7 @@ public final class RaidPlanner
 		{
 			extra += e.required ? 0 : e.ammo != null && !quiverHolds(k, e.ammo) ? 2 : 1;
 		}
-		return all.size() - most + extra;
+		return all.size() - most + extra + RaidPlan.takenOff(Arrays.asList(k.core));
 	}
 
 	/** How far over the limit the switches are, added up over each pair of styles. */
@@ -1229,7 +1231,7 @@ public final class RaidPlanner
 			{
 				if (k.get(g) != null)
 				{
-					items.addAll(options(g, slot));
+					items.addAll(options(k, g, slot));
 				}
 			}
 			for (Gear x : items)
@@ -1646,7 +1648,7 @@ public final class RaidPlanner
 					{
 						continue;
 					}
-					for (Gear x : options(g, slot))
+					for (Gear x : options(k, g, slot))
 					{
 						better |= take(k, withShared(k, 1 << g.ordinal(), slot, x));
 					}
@@ -1670,12 +1672,15 @@ public final class RaidPlanner
 		}
 	}
 
-	private List<Gear> options(Group g, int slot)
+	/** What a style could wear in a slot, null for nothing at all. */
+	private List<Gear> options(Kit k, Group g, int slot)
 	{
 		List<Gear> out = new ArrayList<>(armour.get(g).get(slot));
-		if (slot == Slots.SHIELD)
+		Gear on = k.get(g).get(slot);
+		if (slot == Slots.SHIELD || (on != null && Arrays.stream(offence(on.stats, g)).anyMatch(v -> v < 0)))
 		{
-			// leaving the shield at home saves a click; anything else just stays on
+			// leaving the shield at home saves a click; anything else only comes off when it does harm (a serpentine helm's
+			// magic attack)
 			out.add(null);
 		}
 		return out;
@@ -1721,7 +1726,7 @@ public final class RaidPlanner
 			}
 			for (int slot : ARMOUR)
 			{
-				for (Gear x : armour.get(g).get(slot))
+				for (Gear x : options(k, g, slot))
 				{
 					if (x == k.get(g).get(slot))
 					{
@@ -2087,9 +2092,36 @@ public final class RaidPlanner
 		}
 		pack(plan);
 		listSpecs(plan, k);
+		plan.kills.forEach(this::findBetterOff);
 		Set<Spell.Book> books = booksUsed(plan);
 		plan.book = books.isEmpty() ? null : books.iterator().next();
 		return plan;
+	}
+
+	/** Notes the worn items a fight would go faster without. */
+	private void findBetterOff(RaidPlan.Kill kill)
+	{
+		int fight = fights.indexOf(kill.fight);
+		double now = rater.times(kill.loadout, kill.group)[fight];
+		if (kill.fight.part.core || now <= 0 || now >= Rater.CANT_KILL)
+		{
+			return;
+		}
+		for (int slot : ARMOUR)
+		{
+			Gear on = kill.loadout.get(slot);
+			if (on == null || opt.locks(kill.group).containsKey(slot) || Arrays.stream(offence(on.stats, kill.group)).noneMatch(v -> v < 0))
+			{
+				continue;
+			}
+			Loadout l = kill.loadout.copy();
+			l.set(slot, null);
+			double saves = (now - rater.times(l, kill.group)[fight]) * kill.seconds / now;
+			if (saves >= WORTH_TELLING)
+			{
+				kill.betterOff.put(on, saves);
+			}
+		}
 	}
 
 	/** Adds up the plan's times with the special attacks in them. */

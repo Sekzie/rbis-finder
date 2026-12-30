@@ -252,6 +252,19 @@ class PlanView
 		Ui.add(out, Ui.text(String.format("%.1f dps, %.0f%% accuracy, max hit %d", k.eval.dps, k.eval.accuracy * 100, k.eval.maxHit), FIGHT_WRAP));
 		Ui.add(out, Ui.text(Ui.escape(health(q, p, k)), FIGHT_WRAP));
 
+		List<Gear> off = p.takeOff(k);
+		if (!off.isEmpty())
+		{
+			Ui.add(out, Ui.text("<font color='" + hex(ColorScheme.BRAND_ORANGE) + "'>Take off</font>: "
+				+ Ui.escape(off.stream().map(g -> g.displayName).collect(java.util.stream.Collectors.joining(", ")))
+				+ ". It only makes you hit less here. Keep a space free for it.", FIGHT_WRAP));
+		}
+		if (!k.betterOff.isEmpty())
+		{
+			Ui.add(out, Ui.text("<font color='" + hex(ColorScheme.BRAND_ORANGE) + "'>Optional</font>: one more click to take off "
+				+ Ui.escape(k.betterOff.entrySet().stream().map(e -> e.getKey().displayName + " saves " + Ui.time(e.getValue()))
+					.collect(java.util.stream.Collectors.joining(", or "))) + ". Not in the total.", FIGHT_WRAP));
+		}
 		if (!k.specs.isEmpty())
 		{
 			Ui.add(out, Ui.text(specs(k), FIGHT_WRAP));
@@ -344,6 +357,10 @@ class PlanView
 				if (s != Slots.AMMO && l.get(s) != null && l.get(s) != from.getValue().get(s))
 				{
 					items.add(l.get(s).displayName);
+				}
+				else if (RaidPlan.comesOff(from.getValue(), l, s))
+				{
+					items.add("take off " + from.getValue().get(s).displayName);
 				}
 			}
 			Ui.add(tab, Ui.text("<font color='" + hex(Ui.color(from.getKey())) + "'>From " + from.getKey().label.toLowerCase() + "</font> ("

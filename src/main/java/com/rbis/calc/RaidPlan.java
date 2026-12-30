@@ -7,6 +7,7 @@ import com.bisfinder.calc.Optimizer.Group;
 import com.bisfinder.calc.Slots;
 import com.bisfinder.calc.Spell;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -30,6 +31,8 @@ public final class RaidPlan
 		public List<SpecUse> specs = new ArrayList<>();
 		/** Seconds those save. */
 		public double specSaves;
+		/** Items that stay on only because the switches run out: the seconds each would save if you took it off anyway. */
+		public final Map<Gear, Double> betterOff = new java.util.LinkedHashMap<>();
 
 		Kill(Fight fight, Group group, Loadout loadout, DpsCalc.Eval eval, double seconds)
 		{
@@ -243,8 +246,8 @@ public final class RaidPlan
 	}
 
 	/**
-	 * The items to click when changing between two setups, whichever way takes more. A shield coming off for a two-hander
-	 * is free, putting it back on isn't. The ammo slot never counts: ammo stays on all raid.
+	 * The items to click when changing between two setups, whichever way takes more. Taking something off is a click too,
+	 * except a shield coming off for a two-hander. The ammo slot never counts: ammo stays on all raid.
 	 */
 	public static int switchItems(Loadout a, Loadout b)
 	{
@@ -254,11 +257,54 @@ public final class RaidPlan
 		{
 			if (s != Slots.AMMO && a.get(s) != b.get(s))
 			{
-				to += b.get(s) != null ? 1 : 0;
-				back += a.get(s) != null ? 1 : 0;
+				to += b.get(s) != null || comesOff(a, b, s) ? 1 : 0;
+				back += a.get(s) != null || comesOff(b, a, s) ? 1 : 0;
 			}
 		}
 		return Math.max(to, back);
+	}
+
+	/** Whether changing from one setup to another means taking off what's in a slot, with nothing to put on there instead. */
+	public static boolean comesOff(Loadout from, Loadout to, int slot)
+	{
+		return slot != Slots.AMMO && from.get(slot) != null && to.get(slot) == null
+			&& !(slot == Slots.SHIELD && to.weapon() != null && to.weapon().stats.twoHanded());
+	}
+
+	/** Slots of armour that some setup leaves empty and another fills: each needs a free inventory space while it's off. */
+	static int takenOff(Collection<Loadout> setups)
+	{
+		int n = 0;
+		for (int s = 0; s < Slots.COUNT; s++)
+		{
+			boolean off = false;
+			for (Loadout to : setups)
+			{
+				for (Loadout from : setups)
+				{
+					off |= s != Slots.SHIELD && from != null && to != null && comesOff(from, to, s);
+				}
+			}
+			n += off ? 1 : 0;
+		}
+		return n;
+	}
+
+	/** What the other styles wear that has to come off for a fight, because it would only make you hit less. */
+	public List<Gear> takeOff(Kill k)
+	{
+		List<Gear> out = new ArrayList<>();
+		for (Loadout l : setups.values())
+		{
+			for (int s = 0; s < Slots.COUNT; s++)
+			{
+				if (s != Slots.SHIELD && comesOff(l, k.loadout, s))
+				{
+					addOnce(out, l.get(s));
+				}
+			}
+		}
+		return out;
 	}
 
 	/** Every item in the plan, worn and carried. */

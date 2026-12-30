@@ -411,4 +411,45 @@ public class RaidPlannerTest
 		RaidPlan fixed = new RaidPlanner(owned, TestGear.player(), fights, crystal, TestGear.provided(), POOL).plan();
 		assertTrue(best.seconds + free.minSaving * best.inventory.size() <= fixed.seconds + free.minSaving * fixed.inventory.size() + 1);
 	}
+
+	/** A serpentine helm costs magic accuracy: with switches to spare it comes off, without them you're told. */
+	@Test
+	public void harmfulGearComesOff() throws Exception
+	{
+		List<Gear> owned = mid("Serpentine helm");
+		owned.removeIf(g -> g.slot == Slots.HEAD && !g.name().equals("Serpentine helm"));
+		List<Fight> fights = TestGear.fights(RaidType.TOA, 2);
+		RaidPlanner.Options o = options(RaidPlanner.Options.FULL, 0);
+		o.minSaving = 0;
+		RaidPlan full = plan(owned, fights, o);
+		assertEquals("Serpentine helm", full.setups.get(Group.MELEE).get(Slots.HEAD).name());
+		assertEquals(null, full.setups.get(Group.MAGIC).get(Slots.HEAD));
+		RaidPlan.Kill magic = full.kills.stream().filter(k -> k.group == Group.MAGIC).findFirst().get();
+		assertTrue(full.takeOff(magic).stream().anyMatch(g -> g.name().equals("Serpentine helm")));
+		assertTrue(magic.betterOff.isEmpty());
+
+		RaidPlan tight = plan(owned, fights, options(1, 0));
+		assertTrue(tight.biggestSwitch() <= 1);
+		assertTrue(tight.kills.stream().filter(k -> k.group != Group.MELEE && k.loadout.get(Slots.HEAD) != null)
+			.anyMatch(k -> k.betterOff.keySet().stream().anyMatch(g -> g.name().equals("Serpentine helm"))));
+	}
+
+	/** Taking something off is a click, but a shield comes off by itself for a two-hander. */
+	@Test
+	public void takingOffCountsAsAClick()
+	{
+		com.bisfinder.calc.Loadout a = new com.bisfinder.calc.Loadout();
+		for (Gear g : TestGear.gear("Osmumten's fang", "Dragon defender", "Serpentine helm"))
+		{
+			a.set(g.slot, g);
+		}
+		com.bisfinder.calc.Loadout b = a.copy();
+		b.set(Slots.HEAD, null);
+		assertEquals(1, RaidPlan.switchItems(a, b));
+		com.bisfinder.calc.Loadout c = a.copy();
+		c.set(Slots.WEAPON, TestGear.gear("Bow of faerdhinen (c)"));
+		c.set(Slots.SHIELD, null);
+		assertEquals(2, RaidPlan.switchItems(a, c));
+		assertTrue(!RaidPlan.comesOff(a, c, Slots.SHIELD));
+	}
 }
