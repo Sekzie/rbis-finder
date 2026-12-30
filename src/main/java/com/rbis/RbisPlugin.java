@@ -570,7 +570,7 @@ public class RbisPlugin extends Plugin
 				fail(q, "No weapon you own can hurt anything here.");
 				return;
 			}
-			String note = bankKnown ? "Done." : "Your bank isn't loaded: only worn and carried gear was used. Open your bank to include it.";
+			String note = bankKnown ? "" : "Your bank isn't loaded: only worn and carried gear was used. Open your bank to include it.";
 			SwingUtilities.invokeLater(() -> panel.show(q, plan, now, carried, darts, assumes, note));
 		}
 		catch (InterruptedException e)

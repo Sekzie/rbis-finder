@@ -407,8 +407,10 @@ public class RbisPanel extends PluginPanel
 		read.setEnabled(!busy);
 	}
 
+	/** The line under the buttons; it takes no room when there's nothing to say. */
 	public void setStatus(String text)
 	{
+		status.setVisible(!text.isEmpty());
 		status.setText("<html><div style='width:150px'>" + Ui.escape(text) + "</div></html>");
 	}
 

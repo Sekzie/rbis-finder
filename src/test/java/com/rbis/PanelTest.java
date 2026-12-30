@@ -80,7 +80,9 @@ public class PanelTest
 		List<Fight> fights = TestGear.fights(q.raid, q.party, q.skippedRooms.toArray(new String[0]));
 		RaidPlan plan = new RaidPlanner(OWNED, TestGear.player(), fights, q.options, TestGear.provided(), POOL).plan();
 		RaidPlan now = q.readGear ? RaidPlanner.evaluate(OWNED, TestGear.player(), fights, null, null, q.options, TestGear.provided(), POOL) : null;
-		ui(() -> panel.show(q, plan, now, OWNED, null, "test", "Done."));
+		ui(() -> panel.show(q, plan, now, OWNED, null, "test", ""));
+		ui(() -> assertEquals("nothing to say once the plan is up", 0, FakeGame.all(panel, JLabel.class, l -> l.isVisible() && l.getText() != null
+			&& (l.getText().contains("Working it out") || l.getText().contains("Reading your gear") || l.getText().contains("'></div>"))).size()));
 	}
 
 	private int grids()

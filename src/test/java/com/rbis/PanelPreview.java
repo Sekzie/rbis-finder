@@ -68,7 +68,7 @@ public class PanelPreview
 				d.dispose();
 				img.loaded();
 			}
-			SwingUtilities.invokeAndWait(() -> p[0].show(q, plan, now, carried, RaidPlanner.bestDart(owned), "Overload (+), Piety, Rigour, Augury", "Done."));
+			SwingUtilities.invokeAndWait(() -> p[0].show(q, plan, now, carried, RaidPlanner.bestDart(owned), "Overload (+), Piety, Rigour, Augury", ""));
 			shot(p[0], args[1], read ? "read" : "monster");
 			if (!read)
 			{
