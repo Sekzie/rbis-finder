@@ -102,7 +102,12 @@ public final class RaidPlanner
 	/** Weapons per style the search starts from (the best with free choice of armour). */
 	private static final int STARTS = 4;
 	/** Starting points that get the slow final polish. */
-	private static final int FINALISTS = 10;
+	private static final int FINALISTS = 24;
+	/** Of those, how many get the slow search for special attacks, and how many plans are worked out exactly. */
+	private static final int SETTLED = 8;
+	private static final int EXACT = 3;
+	/** Seconds an armour change may lose without special attacks and still be tried with them. */
+	private static final double ARMOUR_LOSS = 20;
 	/** A style this many times slower than the best one is never tried on a fight. */
 	private static final double HOPELESS = 2.5;
 
@@ -120,6 +125,8 @@ public final class RaidPlanner
 	private final Map<Group, List<Weapon>> weapons = new EnumMap<>(Group.class);
 	/** The best possible kill time (seconds, your share) per style and fight; infinite where the style can't be used. */
 	private final Map<Group, double[]> ideal = new EnumMap<>(Group.class);
+	/** Melee and ranged searches, the same for every spellbook. */
+	private final Map<String, Future<Optimizer.Result>> anyBook = new HashMap<>();
 	/** Best weapon and armour per style and fight without any limits. */
 	private final Map<Group, Loadout[]> idealGear = new EnumMap<>(Group.class);
 
@@ -197,7 +204,7 @@ public final class RaidPlanner
 			for (Spell.Book b : books)
 			{
 				RaidPlan p = plan(b);
-				if (p != null && (best == null || p.seconds + 1e4 * p.impossible.size() < best.seconds + 1e4 * best.impossible.size()))
+				if (p != null && (best == null || worth(p) < worth(best)))
 				{
 					best = p;
 				}
@@ -205,6 +212,12 @@ public final class RaidPlanner
 			return best;
 		}
 		return plan;
+	}
+
+	/** A finished plan's seconds plus what its inventory slots are worth: lower is better. */
+	private double worth(RaidPlan p)
+	{
+		return p.seconds + opt.minSaving * p.inventory.size() + 1e4 * p.impossible.size();
 	}
 
 	static Set<Spell.Book> booksUsed(RaidPlan plan)
@@ -234,8 +247,21 @@ public final class RaidPlanner
 			}
 			weapons.put(g, weaponCandidates(g));
 		}
-		Kit best = search();
-		return best == null ? null : finish(best);
+		// the search goes by quick estimates: work the best few out exactly before choosing
+		RaidPlan best = null;
+		double cost = Double.POSITIVE_INFINITY;
+		for (Kit k : search())
+		{
+			double over = 1e5 * excess(k);
+			RaidPlan p = finish(k);
+			double c = worth(p) + over;
+			if (c < cost - 1e-6)
+			{
+				cost = c;
+				best = p;
+			}
+		}
+		return best;
 	}
 
 	// ------------------------------------------------------------------ what each fight could be at best
@@ -249,9 +275,12 @@ public final class RaidPlanner
 		{
 			for (Group g : f.part.styles)
 			{
-				jobs.computeIfAbsent(f.part.monster.key() + f.part.provided + g, k -> pool.submit(() -> bisSearch(owned, p, f, g, opt, dart, provided)));
+				String key = f.part.monster.key() + f.part.provided + g;
+				// the spellbook makes no difference to the other styles: those are only worked out once
+				(g == Group.MAGIC ? jobs : anyBook).computeIfAbsent(key, k -> pool.submit(() -> bisSearch(owned, p, f, g, opt, dart, provided)));
 			}
 		}
+		jobs.putAll(anyBook);
 		Map<Group, boolean[]> relevant = new EnumMap<>(Group.class);
 		for (Group g : GROUPS)
 		{
@@ -909,7 +938,8 @@ public final class RaidPlanner
 
 	// ------------------------------------------------------------------ search
 
-	private Kit search() throws InterruptedException
+	/** The most promising kits, best first (none if nothing works). */
+	private List<Kit> search() throws InterruptedException
 	{
 		// 1. good setups per style, ignoring the switch limit: free choice, and built around each owned set
 		Map<Group, List<Loadout>> starts = new EnumMap<>(Group.class);
@@ -972,7 +1002,7 @@ public final class RaidPlanner
 		kits.sort(Comparator.comparingDouble(k -> k.cost));
 		if (kits.isEmpty())
 		{
-			return null;
+			return kits;
 		}
 
 		// 3. the best few get extras for single rooms and the thorough polish
@@ -1002,9 +1032,28 @@ public final class RaidPlanner
 				return k;
 			});
 		}
-		List<Kit> done = runAll(special);
-		done.sort(Comparator.comparingDouble(k -> k.cost));
-		return done.get(0);
+		List<Kit> done = distinct(runAll(special));
+		Kit first = done.get(0);
+		if (opt.maxSpecs > 0)
+		{
+			List<Callable<Kit>> settle = new ArrayList<>();
+			for (Kit k : done.subList(0, Math.min(SETTLED, done.size())))
+			{
+				Kit n = k.copy();
+				settle.add(() ->
+				{
+					settle(n);
+					return n;
+				});
+			}
+			done = distinct(runAll(settle));
+		}
+		List<Kit> out = new ArrayList<>(done.subList(0, Math.min(EXACT, done.size())));
+		if (!out.contains(first))
+		{
+			out.add(first);
+		}
+		return out;
 	}
 
 	// ------------------------------------------------------------------ special attacks
@@ -1062,20 +1111,157 @@ public final class RaidPlanner
 	}
 
 	/**
-	 * Picks the special attack weapons, one change at a time while it pays off. An extra that's no longer worth its slot next
-	 * to them goes, and so does a main weapon that another now beats.
+	 * Special attacks, and the armour with them counted, until neither gets faster. One weapon or item alone often does
+	 * nothing where two of them save a whole down of the Warden, so pairs of weapons are tried as well.
 	 */
-	private void addSpecs(Kit k)
+	private void settle(Kit k)
 	{
-		List<Gear> weaponsWithSpec = new ArrayList<>();
+		for (int round = 0; round < 4; round++)
+		{
+			boolean better = pairSpecs(k);
+			better |= swapExtras(k);
+			better |= armourWithSpecs(k);
+			if (!better)
+			{
+				return;
+			}
+			addSpecs(k);
+		}
+	}
+
+	/** Owned weapons with a special attack, one of each kind. */
+	private List<Gear> specWeapons()
+	{
+		List<Gear> out = new ArrayList<>();
 		Set<String> names = new LinkedHashSet<>();
 		for (Gear g : owned)
 		{
 			if (opt.maxSpecs > 0 && Specials.cost(g) != null && names.add(Specials.plainName(g)))
 			{
-				weaponsWithSpec.add(g);
+				out.add(g);
 			}
 		}
+		return out;
+	}
+
+	/** Takes the best two special attack weapons together, in place of the ones along now, if that's faster. */
+	private boolean pairSpecs(Kit k)
+	{
+		if (opt.maxSpecs < 2)
+		{
+			return false;
+		}
+		List<Gear> along = along(k, false);
+		List<Gear> spec = specWeapons();
+		spec.removeIf(along::contains);
+		Kit best = null;
+		double cost = k.cost - 0.05;
+		for (int a = 0; a < spec.size(); a++)
+		{
+			for (int b = a + 1; b < spec.size(); b++)
+			{
+				Kit n = k.copy();
+				n.specs.clear();
+				n.specs.add(spec.get(a));
+				n.specs.add(spec.get(b));
+				for (Gear old : k.specs)
+				{
+					if (n.specs.size() < opt.maxSpecs)
+					{
+						RaidPlan.addOnce(n.specs, old);
+					}
+				}
+				n.cost = fullScore(n);
+				if (n.cost < cost)
+				{
+					cost = n.cost;
+					best = n;
+				}
+			}
+		}
+		if (best != null)
+		{
+			copy(best, k);
+		}
+		return best != null;
+	}
+
+	/** Another extra in place of one that's along, for when there's no room for both. */
+	private boolean swapExtras(Kit k)
+	{
+		Kit best = null;
+		double cost = k.cost - 0.05;
+		List<RaidPlan.Extra> others = extraCandidates(k, false);
+		for (RaidPlan.Extra old : k.extras)
+		{
+			for (RaidPlan.Extra e : old.required ? Collections.<RaidPlan.Extra>emptyList() : others)
+			{
+				if (k.specs.contains(e.item))
+				{
+					continue;
+				}
+				Kit n = k.copy();
+				n.extras.set(n.extras.indexOf(old), e);
+				n.cost = fullScore(n);
+				if (n.cost < cost)
+				{
+					cost = n.cost;
+					best = n;
+				}
+			}
+		}
+		if (best != null)
+		{
+			copy(best, k);
+		}
+		return best != null;
+	}
+
+	/** Other armour, for one style or shared by several, judged with the special attacks counted. */
+	private boolean armourWithSpecs(Kit k)
+	{
+		boolean better = false;
+		double plain = score(k);
+		for (int slot : ARMOUR)
+		{
+			Set<Gear> items = new LinkedHashSet<>(shareable(k, slot));
+			for (Group g : GROUPS)
+			{
+				if (k.get(g) != null)
+				{
+					items.addAll(options(g, slot));
+				}
+			}
+			for (Gear x : items)
+			{
+				for (int styles = 1; styles <= 7; styles++)
+				{
+					Kit n = withShared(k, styles, slot, x);
+					// a change that costs this much without specs won't be made up by them
+					if (n == null || excess(n) > excess(k) || Arrays.equals(n.core, k.core) || score(n) > plain + ARMOUR_LOSS)
+					{
+						continue;
+					}
+					n.cost = fullScore(n);
+					if (n.cost < k.cost - 0.05)
+					{
+						copy(n, k);
+						plain = score(k);
+						better = true;
+					}
+				}
+			}
+		}
+		return better;
+	}
+
+	/**
+	 * Picks the special attack weapons, one change at a time while it pays off. An extra that's no longer worth its slot next
+	 * to them goes, and so does a main weapon that another now beats.
+	 */
+	private void addSpecs(Kit k)
+	{
+		List<Gear> weaponsWithSpec = specWeapons();
 		k.cost = fullScore(k);
 		for (int round = 0; round < 15; round++)
 		{
@@ -1157,6 +1343,21 @@ public final class RaidPlanner
 			}
 			copy(best, k);
 		}
+	}
+
+	/** Best first, each different kit once. */
+	private static List<Kit> distinct(List<Kit> kits)
+	{
+		List<Kit> sorted = new ArrayList<>(kits);
+		sorted.sort(Comparator.comparingDouble(k -> k.cost));
+		Map<String, Kit> out = new LinkedHashMap<>();
+		for (Kit k : sorted)
+		{
+			String extras = k.extras.stream().map(e -> e.item.stats.id + "+" + (e.ammo == null ? 0 : e.ammo.stats.id)).sorted().collect(java.util.stream.Collectors.joining(","));
+			String specs = k.specs.stream().map(g -> String.valueOf(g.stats.id)).sorted().collect(java.util.stream.Collectors.joining(","));
+			out.putIfAbsent(Arrays.stream(k.core).map(RaidPlanner::names).collect(java.util.stream.Collectors.joining("/")) + "|" + extras + "|" + specs, k);
+		}
+		return new ArrayList<>(out.values());
 	}
 
 	private static List<Loadout> orNone(List<Loadout> list)

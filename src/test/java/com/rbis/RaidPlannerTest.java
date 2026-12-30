@@ -388,4 +388,27 @@ public class RaidPlannerTest
 		RaidPlan worse = RaidPlanner.evaluate(TestGear.gear("Osmumten's fang", "Barrows gloves"), TestGear.player(), fights, null, null, plain(), TestGear.provided(), POOL);
 		assertTrue(worse.impossible.stream().anyMatch(f -> f.part.name.startsWith("Elidinis P2")));
 	}
+
+	/** Fixing gear the search was free to pick itself can't lead to a better plan, special attacks included. */
+	@Test
+	public void fixedGearNeverBeatsTheFreeChoice() throws Exception
+	{
+		List<Gear> owned = mid("Elder maul", "Dragon dagger", "Burning claws");
+		List<Fight> fights = TestGear.fights(RaidType.TOA, 2);
+		RaidPlanner.Options free = options(4, 3);
+		RaidPlan best = new RaidPlanner(owned, TestGear.player(), fights, free, TestGear.provided(), POOL).plan();
+		RaidPlanner.Options crystal = options(4, 3);
+		Map<Integer, Gear> set = new java.util.HashMap<>();
+		for (Gear g : owned)
+		{
+			if (g.name().matches("Crystal (helm|body|legs)"))
+			{
+				set.put(g.slot, g);
+			}
+		}
+		assertEquals(3, set.size());
+		crystal.locks.put(Group.RANGED, set);
+		RaidPlan fixed = new RaidPlanner(owned, TestGear.player(), fights, crystal, TestGear.provided(), POOL).plan();
+		assertTrue(best.seconds + free.minSaving * best.inventory.size() <= fixed.seconds + free.minSaving * fixed.inventory.size() + 1);
+	}
 }
