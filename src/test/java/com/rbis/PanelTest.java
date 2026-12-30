@@ -1,0 +1,244 @@
+package com.rbis;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+import com.bisfinder.calc.Gear;
+import com.bisfinder.calc.Optimizer.Group;
+import com.bisfinder.ui.EquipmentGrid;
+import com.rbis.calc.Fight;
+import com.rbis.calc.RaidPart;
+import com.rbis.calc.RaidPlan;
+import com.rbis.calc.RaidPlanner;
+import com.rbis.calc.RaidRoom;
+import com.rbis.calc.RaidType;
+import com.rbis.ui.RbisPanel;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
+import javax.swing.JLabel;
+import javax.swing.JSpinner;
+import javax.swing.SwingUtilities;
+import net.runelite.client.game.ItemManager;
+import net.runelite.client.game.SpriteManager;
+import org.junit.AfterClass;
+import org.junit.Before;
+import org.junit.Test;
+
+/** Uses the side panel the way a player does. */
+public class PanelTest
+{
+	private static final ExecutorService POOL = Executors.newFixedThreadPool(6);
+	private static final List<Gear> OWNED = TestGear.gear("Void melee helm", "Void ranger helm", "Void mage helm", "Elite void top",
+		"Elite void robe", "Void knight gloves", "Toxic blowpipe", "Amethyst dart", "Osmumten's fang", "Dragon defender", "Fire cape",
+		"Amulet of fury", "Occult necklace", "Primordial boots", "Berserker ring (i)", "Dragon pickaxe", "Trident of the seas",
+		"Rada's blessing 4");
+
+	private RbisPanel panel;
+	/** The last thing the panel asked the plugin for. */
+	private RaidRequest asked;
+
+	@Before
+	public void open() throws Exception
+	{
+		ItemManager items = FakeGame.manager(ItemManager.class);
+		SpriteManager sprites = FakeGame.manager(SpriteManager.class);
+		SwingUtilities.invokeAndWait(() ->
+		{
+			panel = new RbisPanel(TestGear.RAIDS, items, sprites, "test", q -> asked = q, g -> { });
+			panel.setOwned(OWNED);
+		});
+	}
+
+	@AfterClass
+	public static void stop()
+	{
+		POOL.shutdown();
+	}
+
+	private void ui(Runnable r) throws Exception
+	{
+		SwingUtilities.invokeAndWait(r);
+	}
+
+	/** Answers what the panel asked for, like the plugin does. */
+	private void answer() throws Exception
+	{
+		RaidRequest q = asked;
+		List<Fight> fights = TestGear.fights(q.raid, q.party, q.skippedRooms.toArray(new String[0]));
+		q.options.specTip = false;
+		RaidPlan plan = new RaidPlanner(OWNED, TestGear.player(), fights, q.options, TestGear.provided(), POOL).plan();
+		RaidPlan now = q.readGear ? RaidPlanner.evaluate(OWNED, TestGear.player(), fights, null, null, TestGear.provided(), POOL) : null;
+		ui(() -> panel.show(q, plan, now, OWNED, null, "test", "Done."));
+	}
+
+	private int grids()
+	{
+		return FakeGame.all(panel, EquipmentGrid.class, g -> SwingUtilities.isDescendingFrom(g, panel) && showing(g)).size();
+	}
+
+	/** Whether nothing between a component and the panel is hidden. */
+	private boolean showing(java.awt.Component c)
+	{
+		for (java.awt.Component x = c; x != panel; x = x.getParent())
+		{
+			if (!x.isVisible())
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	@SuppressWarnings("unchecked")
+	private void choose(RaidType t) throws Exception
+	{
+		ui(() -> FakeGame.all(panel, JComboBox.class, b -> b.getItemAt(0) instanceof RaidType).get(0).setSelectedItem(t));
+	}
+
+	@Test
+	public void everyMonsterOfEveryRaidOpensItsSetup() throws Exception
+	{
+		for (RaidType t : RaidType.values())
+		{
+			choose(t);
+			for (boolean read : new boolean[]{false, true})
+			{
+				ui(() -> FakeGame.press(panel, read ? "Read My Gear" : "Find Raid Setup"));
+				assertEquals(t, asked.raid);
+				answer();
+				for (RaidRoom r : TestGear.RAIDS.rooms(t, 1))
+				{
+					for (RaidPart p : r.parts)
+					{
+						ui(() -> FakeGame.click(panel, p.name));
+						assertEquals(t + " " + p.name, 1, grids());
+					}
+				}
+			}
+		}
+	}
+
+	@Test
+	public void clickingAMonsterFirstWorksOutTheRaid() throws Exception
+	{
+		assertEquals(0, grids());
+		ui(() -> FakeGame.click(panel, "Guardian"));
+		assertNotNull(asked);
+		answer();
+		assertEquals(1, grids());
+		ui(() -> FakeGame.click(panel, "Guardian"));
+		assertEquals("a second click closes it", 0, grids());
+	}
+
+	@Test
+	public void changingSettingsDropsTheOldAnswer() throws Exception
+	{
+		ui(() -> FakeGame.click(panel, "Guardian"));
+		RaidRequest old = asked;
+		ui(() -> FakeGame.all(panel, JSpinner.class, s -> true).get(0).setValue(2));
+		answer();
+		assertEquals("an answer for a solo raid must not show up for two", 0, grids());
+		ui(() -> FakeGame.click(panel, "Guardian"));
+		assertTrue(asked != old && asked.party == 2);
+		answer();
+		assertEquals(1, grids());
+	}
+
+	@Test
+	public void untickedRoomsAreLeftOut() throws Exception
+	{
+		ui(() -> FakeGame.all(panel, JCheckBox.class, b -> "Count this room".equals(b.getToolTipText())).get(0).doClick());
+		ui(() -> FakeGame.press(panel, "Find Raid Setup"));
+		assertEquals(Collections.singleton("Tekton"), asked.skippedRooms);
+		answer();
+		ui(() -> FakeGame.click(panel, "Tekton (enraged)"));
+		assertEquals(0, grids());
+	}
+
+	@Test
+	public void failingClosesTheMonsterAgain() throws Exception
+	{
+		ui(() -> FakeGame.click(panel, "Guardian"));
+		ui(() -> panel.failed(asked, "Log in first."));
+		assertEquals(0, FakeGame.all(panel, JLabel.class, l -> l.getText() != null && l.getText().contains("Working it out")).size());
+		ui(() -> FakeGame.click(panel, "Guardian"));
+		answer();
+		assertEquals(1, grids());
+	}
+
+	@Test
+	public void theOpenFightIsPassedOnForTheOutlines() throws Exception
+	{
+		RaidPlan[] plan = new RaidPlan[1];
+		RaidPlan.Kill[] fight = new RaidPlan.Kill[1];
+		panel.setOnShow((p, k) ->
+		{
+			plan[0] = p;
+			fight[0] = k;
+		});
+		ui(() -> FakeGame.click(panel, "Olm head"));
+		answer();
+		assertEquals("Olm head", fight[0].fight.part.name);
+		ui(() -> FakeGame.click(panel, "Olm head"));
+		assertTrue(plan[0] != null && fight[0] == null);
+		ui(() -> FakeGame.all(panel, JSpinner.class, s -> true).get(0).setValue(2));
+		assertTrue("changed settings take the outlines down", plan[0] == null);
+	}
+
+	@Test
+	public void clickingARoomOutlinesAllItsStyles() throws Exception
+	{
+		RaidPlan[] plan = new RaidPlan[1];
+		RaidPlan.Kill[] fight = new RaidPlan.Kill[1];
+		panel.setOnShow((p, k) ->
+		{
+			plan[0] = p;
+			fight[0] = k;
+		});
+		ui(() -> FakeGame.clickRoom(panel, "Great Olm"));
+		answer();
+		assertEquals("Great Olm", fight[0].fight.room.name);
+		assertEquals("no single setup opens", 0, grids());
+		Set<Group> colours = EnumSet.noneOf(Group.class);
+		plan[0].switches(fight[0]).values().forEach(colours::addAll);
+		assertEquals(EnumSet.allOf(Group.class), colours);
+		ui(() -> FakeGame.clickRoom(panel, "Great Olm"));
+		assertEquals("a second click closes it", null, fight[0]);
+		// a room and its monster of the same name open separately
+		ui(() -> FakeGame.clickRoom(panel, "Tekton"));
+		assertEquals(0, grids());
+		ui(() -> FakeGame.click(panel, "Tekton"));
+		assertEquals(1, grids());
+	}
+
+	@Test
+	public void theSetupOpensBelowAllOfTheRoomsMonsters() throws Exception
+	{
+		ui(() -> FakeGame.click(panel, "Olm right claw (mage)"));
+		answer();
+		for (String monster : new String[]{"Olm right claw (mage)", "Olm left claw (melee)", "Olm head", "Vanguard (melee)"})
+		{
+			if (!monster.equals("Olm right claw (mage)"))
+			{
+				ui(() -> FakeGame.click(panel, monster));
+			}
+			List<javax.swing.JComponent> order = FakeGame.all(panel, javax.swing.JComponent.class, this::showing);
+			int grid = 0;
+			int last = 0;
+			String end = monster.startsWith("Olm") ? "Olm head" : "Vanguard (magic)";
+			for (int i = 0; i < order.size(); i++)
+			{
+				grid = order.get(i) instanceof EquipmentGrid ? i : grid;
+				last = order.get(i) instanceof JLabel && String.valueOf(((JLabel) order.get(i)).getText()).endsWith(" " + end) ? i : last;
+			}
+			assertTrue(monster, last > 0 && grid > last);
+		}
+	}
+}

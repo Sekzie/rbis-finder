@@ -1,0 +1,69 @@
+plugins {
+	id 'java'
+}
+
+repositories {
+	mavenLocal()
+	maven {
+		url = 'https://repo.runelite.net'
+		content {
+			includeGroupByRegex("net\\.runelite.*")
+		}
+	}
+	mavenCentral()
+}
+
+def runeLiteVersion = 'latest.release'
+
+dependencies {
+	implementation 'com.bisfinder:bis-finder'
+	compileOnly group: 'net.runelite', name: 'client', version: runeLiteVersion
+
+	compileOnly 'org.projectlombok:lombok:1.18.30'
+	annotationProcessor 'org.projectlombok:lombok:1.18.30'
+
+	testImplementation 'junit:junit:4.13.2'
+	testImplementation group: 'net.runelite', name: 'client', version: runeLiteVersion
+	testImplementation group: 'net.runelite', name: 'jshell', version: runeLiteVersion
+}
+
+// Build output lives outside OneDrive: OneDrive locks files while syncing, which breaks Gradle's clean-up.
+// -PrbisBuildDir=... builds somewhere else, so a running client (which loads its classes from here) isn't disturbed.
+layout.buildDirectory.set(file(findProperty('rbisBuildDir') ?: "${System.getProperty('user.home')}/.rbis/build"))
+
+group = 'com.rbis'
+def versionProps = new Properties()
+file('src/main/resources/com/rbis/version.properties').withInputStream { versionProps.load(it) }
+version = versionProps.getProperty('version')
+
+tasks.withType(JavaCompile).configureEach {
+	options.encoding = 'UTF-8'
+	options.release.set(11)
+}
+
+test {
+	testLogging {
+		showStandardStreams = true
+		exceptionFormat = 'full'
+	}
+}
+
+// Launch RuneLite with BIS Finder and RBIS loaded: gradlew runClient
+tasks.register('runClient', JavaExec) {
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = 'com.rbis.RbisClient'
+	jvmArgs '-ea'
+	args '--developer-mode'
+}
+
+// Development aid: gradlew bankCheck --args="ids.txt COX:4 TOB:8"
+tasks.register('bankCheck', JavaExec) {
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = 'com.rbis.BankCheck'
+}
+
+// Development aid: gradlew panelPreview --args="ids.txt outfolder"
+tasks.register('panelPreview', JavaExec) {
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = 'com.rbis.PanelPreview'
+}

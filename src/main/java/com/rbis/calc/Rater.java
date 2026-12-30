@@ -1,0 +1,234 @@
+package com.rbis.calc;
+
+import com.bisfinder.calc.CombatStyle;
+import com.bisfinder.calc.DpsCalc;
+import com.bisfinder.calc.Gear;
+import com.bisfinder.calc.Loadout;
+import com.bisfinder.calc.Optimizer.Group;
+import com.bisfinder.calc.PlayerSetup;
+import com.bisfinder.calc.Slots;
+import com.bisfinder.calc.Spell;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * How long each fight of the raid takes in a given loadout, picking the best attack style and spell for each one.
+ * Results are remembered, since the planner asks about the same loadout again and again. Safe to use from several threads.
+ */
+final class Rater
+{
+	/** Seconds charged for something the gear can't hurt at all: far worse than any real kill, but still comparable. */
+	static final double CANT_KILL = 1800;
+
+	private static final double SECONDS_PER_TICK = 0.6;
+
+	final List<Fight> fights;
+	private final PlayerSetup player;
+	private final List<Spell> spells = new ArrayList<>();
+	/** Weapons the raid provides, by name. */
+	private final Map<String, Gear> provided;
+	private final Map<Long, double[]> cache = new ConcurrentHashMap<>();
+	private final Map<String, List<CombatStyle>> styles = new HashMap<>();
+	/** Fights a style is worth trying on (see {@link #limitTo}); null = all of them. */
+	private Map<Group, boolean[]> relevant;
+
+	/** @param book the spellbook to cast from (the whole raid is done on one), or null for any */
+	Rater(List<Fight> fights, PlayerSetup player, Spell.Book book, Map<String, Gear> provided)
+	{
+		this.fights = fights;
+		this.player = player;
+		this.provided = provided;
+		for (Spell s : Spell.candidates(player.baseMagic, true, true))
+		{
+			if (book == null || s.book == book)
+			{
+				spells.add(s);
+			}
+		}
+	}
+
+	/** Skips fights a style could never be the best choice for. Call before sharing between threads. */
+	void limitTo(Map<Group, boolean[]> relevant)
+	{
+		this.relevant = relevant;
+		cache.clear();
+	}
+
+	static boolean matches(CombatStyle.Type t, Group g)
+	{
+		return g == Group.RANGED ? t == CombatStyle.Type.RANGED : g == Group.MAGIC ? t == CombatStyle.Type.MAGIC : t.melee();
+	}
+
+	/** The weapon's attack styles of this combat style. */
+	List<CombatStyle> styles(Gear weapon, Group g)
+	{
+		String key = weapon.stats.category() + "|" + g;
+		synchronized (styles)
+		{
+			return styles.computeIfAbsent(key, k ->
+			{
+				List<CombatStyle> out = new ArrayList<>();
+				for (CombatStyle s : CombatStyle.forCategory(weapon.stats.category()))
+				{
+					if (matches(s.type, g))
+					{
+						out.add(s);
+					}
+				}
+				return out;
+			});
+		}
+	}
+
+	/** Seconds each fight takes (your share of it) in this loadout; {@link #CANT_KILL} where it does nothing. */
+	double[] times(Loadout l, Group g)
+	{
+		long key = key(l, g);
+		double[] t = cache.get(key);
+		if (t == null)
+		{
+			t = new double[fights.size()];
+			boolean[] use = relevant == null ? null : relevant.get(g);
+			for (int i = 0; i < t.length; i++)
+			{
+				t[i] = use != null && !use[i] ? CANT_KILL : time(l, g, i);
+			}
+			cache.put(key, t);
+		}
+		return t;
+	}
+
+	/** Seconds one fight takes (your share of it), from the average damage and a small allowance for overkill. */
+	private double time(Loadout loadout, Group g, int fight)
+	{
+		Fight f = fights.get(fight);
+		if (!f.part.styles.contains(g))
+		{
+			return CANT_KILL;
+		}
+		Loadout l = prepared(loadout, f);
+		if (l == null)
+		{
+			return CANT_KILL;
+		}
+		double best = CANT_KILL;
+		for (CombatStyle s : styles(l.weapon(), g))
+		{
+			l.style = s;
+			for (Spell sp : spellsFor(s))
+			{
+				l.spell = sp;
+				DpsCalc.Eval e = DpsCalc.evaluate(l, player, f.target, false, false);
+				if (e.expected > 0)
+				{
+					best = Math.min(best, quick(e, f.target.hp) * f.share);
+				}
+			}
+		}
+		return best;
+	}
+
+	/** Kill time without working through every HP: average hits needed, plus the damage the last hit wastes. */
+	private static double quick(DpsCalc.Eval e, int hp)
+	{
+		double hits;
+		if (e.accuracy > 0.9999 && Math.abs(e.expected - e.maxHit) < 1e-6)
+		{
+			hits = Math.ceil((double) hp / e.maxHit);
+		}
+		else
+		{
+			hits = Math.max(1 / Math.max(e.accuracy, 1e-6), (hp + e.maxHit / 3.0) / e.expected);
+		}
+		return hits * e.speed * SECONDS_PER_TICK;
+	}
+
+	/** The loadout as used in this fight (with the raid's own weapon where it hands you one); null without a weapon. */
+	private Loadout prepared(Loadout loadout, Fight f)
+	{
+		Loadout l = loadout.copy();
+		if (f.part.provided != null)
+		{
+			Gear w = provided.get(f.part.provided);
+			if (w == null)
+			{
+				return null;
+			}
+			l.set(Slots.WEAPON, w);
+		}
+		return l.weapon() == null ? null : l;
+	}
+
+	private List<Spell> spellsFor(CombatStyle s)
+	{
+		if (s.isAutocast())
+		{
+			return spells;
+		}
+		List<Spell> none = new ArrayList<>(1);
+		none.add(null);
+		return none;
+	}
+
+	/** The exact numbers for one fight: best style and spell, and the average kill time worked out hit by hit. Null if immune. */
+	RaidPlan.Kill explain(Loadout loadout, Group g, int fight)
+	{
+		Fight f = fights.get(fight);
+		if (!f.part.styles.contains(g))
+		{
+			return null;
+		}
+		Loadout l = prepared(loadout, f);
+		if (l == null)
+		{
+			return null;
+		}
+		double best = Double.POSITIVE_INFINITY;
+		CombatStyle style = null;
+		Spell spell = null;
+		for (CombatStyle s : styles(l.weapon(), g))
+		{
+			l.style = s;
+			for (Spell sp : spellsFor(s))
+			{
+				l.spell = sp;
+				DpsCalc.Eval e = DpsCalc.evaluate(l, player, f.target, false, false);
+				if (e.expected > 0 && quick(e, f.target.hp) < best)
+				{
+					best = quick(e, f.target.hp);
+					style = s;
+					spell = sp;
+				}
+			}
+		}
+		if (style == null)
+		{
+			return null;
+		}
+		l.style = style;
+		l.spell = spell;
+		DpsCalc.Eval e = DpsCalc.evaluate(l, player, f.target, false, true);
+		return new RaidPlan.Kill(f, g, l, e, DpsCalc.timeToKill(l, player, f.target, e) * f.share);
+	}
+
+	/** Everything that decides a loadout's damage, mixed into one number. */
+	private static long key(Loadout l, Group g)
+	{
+		long h = 1469598103934665603L + g.ordinal();
+		for (int s = 0; s < Slots.COUNT; s++)
+		{
+			Gear x = l.get(s);
+			h = mix(h, x == null ? -1 : x.stats.id);
+		}
+		return mix(h, l.dart == null ? -1 : l.dart.stats.id);
+	}
+
+	private static long mix(long h, int v)
+	{
+		h ^= v + 0x9E3779B97F4A7C15L + (h << 6) + (h >>> 2);
+		return h * 0xff51afd7ed558ccdL;
+	}
+}

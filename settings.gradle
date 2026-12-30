@@ -1,0 +1,4 @@
+rootProject.name = 'rbis'
+
+// RBIS uses BIS Finder's damage calculator, item and monster data straight from its project next door.
+includeBuild '../best-setup'
