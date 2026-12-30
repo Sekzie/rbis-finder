@@ -162,6 +162,11 @@ public final class RaidPlan
 	public List<Down> downs = new ArrayList<>();
 	/** Spellbook the plan casts from, or null if it needs no spells. */
 	public Spell.Book book;
+	/** The rune pouch to bring for those spells, or null if there are none or you have no pouch. */
+	public RunePouch pouch;
+	/** The runes to put in it, and the ones that need a slot of their own. */
+	public final List<Rune> pouchRunes = new ArrayList<>();
+	public final List<Rune> looseRunes = new ArrayList<>();
 
 	/** The fight against one monster, or null if it isn't in the plan (left out, or nothing can hurt it). */
 	public Kill kill(String room, String part)

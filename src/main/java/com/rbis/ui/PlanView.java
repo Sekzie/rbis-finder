@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import javax.swing.BorderFactory;
 import javax.swing.ButtonGroup;
 import javax.swing.JButton;
@@ -161,18 +162,41 @@ class PlanView
 		if (p.book != null)
 		{
 			String book = p.book.name().toLowerCase();
-			Ui.add(out, Ui.text("Spellbook: " + Character.toUpperCase(book.charAt(0)) + book.substring(1) + " (and the runes)."));
+			Ui.add(out, Ui.text("Spellbook: " + Character.toUpperCase(book.charAt(0)) + book.substring(1) + "."));
+			runes(out, p);
 		}
 		JButton bank = new JButton("Show in bank");
 		bank.setFont(Ui.small());
 		bank.setToolTipText("Opens a bank tab with everything in this plan");
-		bank.addActionListener(e -> showInBank.accept(p.allItems()));
+		bank.addActionListener(e -> showInBank.accept(withRunes(p)));
 		gap(out);
 		Ui.add(out, bank);
 
 		gap(out);
 		Ui.add(out, Ui.text("Assumes " + Ui.escape(assumes) + "."));
 		return out;
+	}
+
+	private static List<Gear> withRunes(RaidPlan p)
+	{
+		List<Gear> out = p.allItems();
+		p.pouchRunes.forEach(r -> out.add(r.item()));
+		return out;
+	}
+
+	/** The runes to bring, and what they take. */
+	private static void runes(JPanel out, RaidPlan p)
+	{
+		String loose = p.looseRunes.stream().map(Object::toString).collect(Collectors.joining(", "));
+		if (p.pouch != null)
+		{
+			Ui.add(out, Ui.text("<b>" + p.pouch.item.displayName + "</b>: " + p.pouchRunes.stream().map(Object::toString).collect(Collectors.joining(", "))
+				+ (loose.isEmpty() ? "." : ".<br>" + warn("Doesn't fit in it: " + loose + ".") + " Each takes a slot of its own.")));
+		}
+		else if (!loose.isEmpty())
+		{
+			Ui.add(out, Ui.text("Runes: " + loose + ".<br>" + warn("No rune pouch found, so each takes a slot.")));
+		}
 	}
 
 	/** Total time of the gear you're carrying, next to the best plan. */

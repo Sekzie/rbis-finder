@@ -10,6 +10,7 @@ import com.bisfinder.calc.Slots;
 import com.bisfinder.calc.Spell;
 import com.bisfinder.calc.Target;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +24,8 @@ final class Rater
 {
 	/** Seconds charged for something the gear can't hurt at all: far worse than any real kill, but still comparable. */
 	static final double CANT_KILL = 1800;
+	/** The highest Magic level without spells that use wrath runes. */
+	static final int NO_WRATH = 80;
 
 	private static final double SECONDS_PER_TICK = 0.6;
 
@@ -32,24 +35,48 @@ final class Rater
 	/** Weapons the raid provides, by name. */
 	private final Map<String, Gear> provided;
 	private final Map<Long, double[]> cache = new ConcurrentHashMap<>();
+	/** The runes to carry for each fight, for the loadouts in {@link #cache}. */
+	private final Map<Long, int[]> runes = new ConcurrentHashMap<>();
 	private final Map<Long, Double> dps = new ConcurrentHashMap<>();
 	private final Map<String, List<CombatStyle>> styles = new HashMap<>();
 	/** Fights a style is worth trying on (see {@link #limitTo}); null = all of them. */
 	private Map<Group, boolean[]> relevant;
 
-	/** @param book the spellbook to cast from (the whole raid is done on one), or null for any */
-	Rater(List<Fight> fights, PlayerSetup player, Spell.Book book, Map<String, Gear> provided)
+	/**
+	 * @param book  the spellbook to cast from (the whole raid is done on one), or null for any
+	 * @param wrath whether spells that use wrath runes are allowed
+	 * @param not   other spells to leave out
+	 */
+	Rater(List<Fight> fights, PlayerSetup player, Spell.Book book, boolean wrath, Collection<Spell> not, Map<String, Gear> provided)
 	{
 		this.fights = fights;
 		this.player = player;
 		this.provided = provided;
-		for (Spell s : Spell.candidates(player.baseMagic, true, true))
+		for (Spell s : spells(player.baseMagic, wrath))
 		{
-			if (book == null || s.book == book)
+			if ((book == null || s.book == book) && !not.contains(s))
 			{
 				spells.add(s);
 			}
 		}
+	}
+
+	/** The spells worth casting at a Magic level. */
+	static List<Spell> spells(int magic, boolean wrath)
+	{
+		List<Spell> out = new ArrayList<>(Spell.candidates(magic, true, true));
+		if (!wrath && out.removeIf(Rune::wrath))
+		{
+			// the best elemental spells below those
+			for (Spell s : Spell.candidates(NO_WRATH, false, false))
+			{
+				if (s.element != null && !out.contains(s))
+				{
+					out.add(s);
+				}
+			}
+		}
+		return out;
 	}
 
 	/** Skips fights a style could never be the best choice for. Call before sharing between threads. */
@@ -57,6 +84,7 @@ final class Rater
 	{
 		this.relevant = relevant;
 		cache.clear();
+		runes.clear();
 	}
 
 	static boolean matches(CombatStyle.Type t, Group g)
@@ -93,18 +121,27 @@ final class Rater
 		if (t == null)
 		{
 			t = new double[fights.size()];
+			int[] need = new int[t.length];
 			boolean[] use = relevant == null ? null : relevant.get(g);
 			for (int i = 0; i < t.length; i++)
 			{
-				t[i] = use != null && !use[i] ? CANT_KILL : time(l, g, i);
+				t[i] = use != null && !use[i] ? CANT_KILL : time(l, g, i, need);
 			}
+			runes.put(key, need);
 			cache.put(key, t);
 		}
 		return t;
 	}
 
+	/** The runes (see {@link Rune}) to carry for the spell this loadout casts on each fight. */
+	int[] runes(Loadout l, Group g)
+	{
+		times(l, g);
+		return runes.get(key(l, g));
+	}
+
 	/** Seconds one fight takes (your share of it), from the average damage and a small allowance for overkill. */
-	private double time(Loadout loadout, Group g, int fight)
+	private double time(Loadout loadout, Group g, int fight, int[] need)
 	{
 		Fight f = fights.get(fight);
 		if (!f.part.styles.contains(g))
@@ -124,9 +161,11 @@ final class Rater
 			{
 				l.spell = sp;
 				DpsCalc.Eval e = DpsCalc.evaluate(l, player, f.target, false, false);
-				if (e.expected > 0)
+				double t = e.expected > 0 ? quick(e, f.target.hp) * f.share : CANT_KILL;
+				if (t < best)
 				{
-					best = Math.min(best, quick(e, f.target.hp) * f.share);
+					best = t;
+					need[fight] = Rune.needed(sp, l);
 				}
 			}
 		}

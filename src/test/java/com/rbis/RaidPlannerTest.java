@@ -15,6 +15,8 @@ import com.rbis.calc.P2Warden;
 import com.rbis.calc.RaidPlan;
 import com.rbis.calc.RaidPlanner;
 import com.rbis.calc.RaidType;
+import com.rbis.calc.Rune;
+import com.rbis.calc.RunePouch;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
@@ -455,5 +457,37 @@ public class RaidPlannerTest
 		c.set(Slots.SHIELD, null);
 		assertEquals(2, RaidPlan.switchItems(a, c));
 		assertTrue(!RaidPlan.comesOff(a, c, Slots.SHIELD));
+	}
+
+	/** Spells need runes: the pouch takes a slot, holds three kinds or four, and the rest go next to it. */
+	@Test
+	public void runesTakeSlots() throws Exception
+	{
+		List<Gear> owned = mid("Purging staff");
+		owned.removeIf(g -> g.name().startsWith("Trident"));
+		int[][] pouches = {{27281, 4}, {12791, 3}, {4151, 0}};
+		for (int[] pouch : pouches)
+		{
+			for (boolean wrath : new boolean[]{true, false})
+			{
+				RaidPlanner.Options o = options(5, 1);
+				o.pouch = RunePouch.among(Arrays.asList(pouch[0]));
+				o.wrath = wrath;
+				RaidPlan p = plan(owned, TestGear.fights(RaidType.COX, 1), o);
+				String what = pouch[1] + " " + wrath + " " + p.pouchRunes + p.looseRunes;
+				assertTrue(what, p.kills.stream().anyMatch(k -> k.loadout.spell != null));
+				assertEquals(what, wrath, p.kills.stream().anyMatch(k -> k.loadout.spell != null && Rune.wrath(k.loadout.spell)));
+				assertEquals(what, wrath, p.pouchRunes.contains(Rune.WRATH) || p.looseRunes.contains(Rune.WRATH));
+				assertTrue(what, p.pouchRunes.size() <= pouch[1]);
+				assertTrue(what, p.looseRunes.isEmpty() || p.pouchRunes.size() == pouch[1]);
+				assertEquals(what, pouch[1] > 0, p.pouch != null && p.inventory.contains(p.pouch.item));
+				assertEquals(what, p.looseRunes.size(), p.inventory.stream().filter(g -> g.displayName.endsWith(" rune")).count());
+			}
+		}
+		// nothing to cast: no pouch
+		RaidPlanner.Options o = options(5, 1);
+		o.pouch = RunePouch.among(Arrays.asList(27281));
+		RaidPlan p = plan(TestGear.gear("Trident of the swamp", "Osmumten's fang", "Dragon pickaxe"), TestGear.fights(RaidType.COX, 1), o);
+		assertTrue(p.pouch == null && p.pouchRunes.isEmpty() && p.looseRunes.isEmpty());
 	}
 }

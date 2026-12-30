@@ -23,7 +23,8 @@ a time. RBIS uses BIS Finder's damage calculator, item data and monster data.
 - **Ammo slot:** works out whether to wear ammo or a blessing.
 - **Setups per monster:** open any room or monster to see exactly what to wear there.
 - **Read My Gear:** the kill time of what you're wearing and carrying now, compared to the best plan.
-- **Overrides:** lock in your own gear, ammo or darts and plan around them.
+- **Overrides:** lock in your own gear, ammo or darts and plan around them, or rule out spells that use wrath runes.
+- **Runes:** a plan that casts spells counts your rune pouch as a slot (3 kinds of runes, a divine one 4) and says what to put in it.
 - **Outlines in the game:** the gear for the room you're in is outlined in your inventory and worn equipment: red for
   melee, green for ranged, blue for magic, white for special attack weapons, or colours you pick. Items used by two styles get both. You can turn it off.
 - **Show in bank:** a bank tab with just the plan's items (needs RuneLite's Bank Tags plugin).

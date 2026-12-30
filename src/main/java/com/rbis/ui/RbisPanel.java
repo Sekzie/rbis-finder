@@ -317,7 +317,7 @@ public class RbisPanel extends PluginPanel
 		shownRequest = null;
 		open = null;
 		int n = overrides.count();
-		overrideSection.setNote(n == 0 ? "" : n + " fixed");
+		overrideSection.setNote(n == 0 ? "" : n + " set");
 		summary.removeAll();
 		bring.removeAll();
 		bring.add(Ui.text("Press Find Raid Setup to see what to pack."), BorderLayout.NORTH);

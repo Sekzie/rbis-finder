@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JPanel;
 
@@ -30,6 +31,8 @@ class OverridesPanel extends JPanel
 	private static final String[] SCOPES = {"All styles", "Melee", "Ranged", "Magic"};
 	/** Saved in place of an item id for "Blessing (no arrows or bolts)". */
 	private static final int FREE_AMMO = -10;
+	/** Saved when wrath runes are ruled out. */
+	private static final String NO_WRATH = "nowrath";
 
 	private static final class Option
 	{
@@ -52,6 +55,7 @@ class OverridesPanel extends JPanel
 	}
 
 	private final JComboBox<String> scope = new JComboBox<>(SCOPES);
+	private final JCheckBox noWrath = new JCheckBox("No wrath runes");
 	private final Map<Integer, JComboBox<Option>> boxes = new LinkedHashMap<>();
 	/** Chosen item ids by scope (0 = all styles, then the styles in order) and slot. */
 	private final List<Map<Integer, Integer>> chosen = new ArrayList<>();
@@ -81,11 +85,16 @@ class OverridesPanel extends JPanel
 			row.getComponent(0).setPreferredSize(new java.awt.Dimension(44, 16));
 			Ui.add(this, row);
 		}
+		noWrath.setFont(Ui.small());
+		noWrath.setToolTipText("Never plans the surge spells (Fire Surge and so on), which use wrath runes");
+		noWrath.addActionListener(e -> onChange.run());
+		Ui.add(this, noWrath);
 		JButton clear = new JButton("Clear all overrides");
 		clear.setFont(Ui.small());
 		clear.addActionListener(e ->
 		{
 			chosen.forEach(Map::clear);
+			noWrath.setSelected(false);
 			fill();
 			onChange.run();
 		});
@@ -193,7 +202,7 @@ class OverridesPanel extends JPanel
 
 	int count()
 	{
-		return chosen.stream().mapToInt(Map::size).sum();
+		return chosen.stream().mapToInt(Map::size).sum() + (noWrath.isSelected() ? 1 : 0);
 	}
 
 	/** Puts the choices into the planner's options. */
@@ -216,13 +225,14 @@ class OverridesPanel extends JPanel
 			}
 			o.locks.put(g, locks);
 		}
+		o.wrath = !noWrath.isSelected();
 		Integer ammo = chosen.get(0).get(Slots.AMMO);
 		o.freeAmmo = ammo != null && ammo == FREE_AMMO;
 		o.ammo = ammo == null ? null : byId.get(ammo);
 		o.darts = byId.get(chosen.get(0).getOrDefault(Slots.DARTS, 0));
 	}
 
-	/** The choices as "scope:slot:item" entries. */
+	/** The choices as "scope:slot:item" entries, and a word when wrath runes are ruled out. */
 	String save()
 	{
 		List<String> out = new ArrayList<>();
@@ -231,14 +241,23 @@ class OverridesPanel extends JPanel
 			int s = i;
 			chosen.get(i).forEach((slot, id) -> out.add(s + ":" + slot + ":" + id));
 		}
+		if (noWrath.isSelected())
+		{
+			out.add(NO_WRATH);
+		}
 		return String.join(",", out);
 	}
 
 	void load(String saved)
 	{
 		chosen.forEach(Map::clear);
+		noWrath.setSelected(false);
 		for (String s : saved.split(","))
 		{
+			if (s.equals(NO_WRATH))
+			{
+				noWrath.setSelected(true);
+			}
 			String[] p = s.split(":");
 			if (p.length == 3)
 			{

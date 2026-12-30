@@ -67,6 +67,10 @@ public final class RaidPlanner
 		public int maxSpecs = 2;
 		/** Liquid adrenaline for the Wardens: special attacks cost half during their first two phases. */
 		public boolean adrenaline = true;
+		/** Allows spells that use wrath runes. */
+		public boolean wrath = true;
+		/** The rune pouch the player has, or null: then every kind of rune takes a slot. */
+		public RunePouch pouch;
 
 		Map<Integer, Gear> locks(Group g)
 		{
@@ -121,6 +125,8 @@ public final class RaidPlanner
 	private final ExecutorService pool;
 
 	private Rater rater;
+	/** The fights each style is worth trying on. */
+	private Map<Group, boolean[]> relevant;
 	private Specials specials;
 	private Gear dart;
 	private final Map<Group, Map<Integer, List<Gear>>> armour = new EnumMap<>(Group.class);
@@ -237,7 +243,7 @@ public final class RaidPlanner
 
 	private RaidPlan plan(Spell.Book book) throws InterruptedException
 	{
-		rater = new Rater(fights, player, book, provided);
+		rater = new Rater(fights, player, book, opt.wrath, Collections.emptySet(), provided);
 		specials = new Specials(fights, player, rater, dart, opt.adrenaline, provided);
 		findIdeal(book);
 		for (Group g : GROUPS)
@@ -251,6 +257,7 @@ public final class RaidPlanner
 		}
 		// the search goes by quick estimates: work the best few out exactly before choosing
 		RaidPlan best = null;
+		Kit kit = null;
 		double cost = Double.POSITIVE_INFINITY;
 		for (Kit k : search())
 		{
@@ -261,7 +268,43 @@ public final class RaidPlanner
 			{
 				cost = c;
 				best = p;
+				kit = k;
 			}
+		}
+		return best == null ? null : fewerRunes(kit, best, book);
+	}
+
+	/** Runes that don't fit in the pouch cost a slot each: leaves out spells while another does nearly as well without them. */
+	private RaidPlan fewerRunes(Kit kit, RaidPlan plan, Spell.Book book) throws InterruptedException
+	{
+		RaidPlan best = plan;
+		Set<Spell> not = EnumSet.noneOf(Spell.class);
+		while (!best.looseRunes.isEmpty())
+		{
+			RaidPlan better = null;
+			Spell gone = null;
+			Set<Spell> cast = EnumSet.noneOf(Spell.class);
+			best.kills.stream().filter(k -> k.loadout.spell != null).forEach(k -> cast.add(k.loadout.spell));
+			for (Spell s : cast)
+			{
+				Set<Spell> without = EnumSet.of(s);
+				without.addAll(not);
+				rater = new Rater(fights, player, book, opt.wrath, without, provided);
+				rater.limitTo(relevant);
+				specials = new Specials(fights, player, rater, dart, opt.adrenaline, provided);
+				RaidPlan p = finish(kit);
+				if (worth(p) < worth(better == null ? best : better) - 1e-6)
+				{
+					better = p;
+					gone = s;
+				}
+			}
+			if (better == null)
+			{
+				return best;
+			}
+			best = better;
+			not.add(gone);
 		}
 		return best;
 	}
@@ -279,11 +322,11 @@ public final class RaidPlanner
 			{
 				String key = f.part.monster.key() + f.part.provided + g;
 				// the spellbook makes no difference to the other styles: those are only worked out once
-				(g == Group.MAGIC ? jobs : anyBook).computeIfAbsent(key, k -> pool.submit(() -> bisSearch(owned, p, f, g, opt, dart, provided)));
+				(g == Group.MAGIC ? jobs : anyBook).computeIfAbsent(key, k -> pool.submit(() -> bisSearch(owned, p, f, g, opt, opt.wrath, dart, provided)));
 			}
 		}
 		jobs.putAll(anyBook);
-		Map<Group, boolean[]> relevant = new EnumMap<>(Group.class);
+		relevant = new EnumMap<>(Group.class);
 		for (Group g : GROUPS)
 		{
 			ideal.put(g, new double[fights.size()]);
@@ -316,6 +359,14 @@ public final class RaidPlanner
 		{
 			return player;
 		}
+		PlayerSetup p = copy(player);
+		p.ancients = book == Spell.Book.ANCIENT;
+		p.arceuus = book == Spell.Book.ARCEUUS;
+		return p;
+	}
+
+	private static PlayerSetup copy(PlayerSetup player)
+	{
 		PlayerSetup p = new PlayerSetup();
 		try
 		{
@@ -326,14 +377,44 @@ public final class RaidPlanner
 		}
 		catch (IllegalAccessException e)
 		{
-			return player;
+			throw new IllegalStateException(e);
 		}
-		p.ancients = book == Spell.Book.ANCIENT;
-		p.arceuus = book == Spell.Book.ARCEUUS;
 		return p;
 	}
 
 	/** BIS Finder's best setup from this gear for one fight and style (null if it can't be hurt that way). */
+	private static Optimizer.Result bisSearch(List<Gear> gear, PlayerSetup p, Fight f, Group g, Options opt, boolean wrath, Gear dart,
+		Map<String, Gear> provided)
+	{
+		if (wrath || g != Group.MAGIC || p.baseMagic <= Rater.NO_WRATH)
+		{
+			return bisSearch(gear, p, f, g, opt, dart, provided);
+		}
+		// it always casts the best spells for your level: search as if yours were below wrath runes, and with the strongest
+		// spell above that in each of the other books
+		PlayerSetup low = copy(p);
+		low.baseMagic = Rater.NO_WRATH;
+		Optimizer.Result best = bisSearch(gear, low, f, g, opt, dart, provided);
+		for (Spell.Book book : Spell.Book.values())
+		{
+			Spell s = Rater.spells(p.baseMagic, false).stream()
+				.filter(x -> x.book == book && x.level > Rater.NO_WRATH && (!x.isDemonbane() || f.target.has("demon")))
+				.max(Comparator.comparingInt(x -> x.baseMax)).orElse(null);
+			if (s == null || !(book == Spell.Book.ANCIENT ? p.ancients : p.arceuus))
+			{
+				continue;
+			}
+			PlayerSetup cast = copy(p);
+			cast.spell = s;
+			Optimizer.Result r = bisSearch(gear, cast, f, g, opt, dart, provided);
+			if (r != null && r.ttkSeconds > 0 && (best == null || best.ttkSeconds <= 0 || r.ttkSeconds < best.ttkSeconds))
+			{
+				best = r;
+			}
+		}
+		return best;
+	}
+
 	private static Optimizer.Result bisSearch(List<Gear> gear, PlayerSetup p, Fight f, Group g, Options opt, Gear dart,
 		Map<String, Gear> provided)
 	{
@@ -837,13 +918,32 @@ public final class RaidPlanner
 	/** The best seconds for each fight with this kit. */
 	private double[] fightTimes(Kit k)
 	{
-		Use[] use = assign(k);
+		return times(assign(k));
+	}
+
+	private static double[] times(Use[] use)
+	{
 		double[] best = new double[use.length];
 		for (int i = 0; i < best.length; i++)
 		{
 			best[i] = use[i] == null ? Rater.CANT_KILL : use[i].times[i];
 		}
 		return best;
+	}
+
+	/** Inventory slots for the runes these fights are done with. */
+	private int runeSlots(Use[] use)
+	{
+		int runes = 0;
+		for (int i = 0; i < use.length; i++)
+		{
+			// nothing is cast at the Warden's core
+			if (use[i] != null && use[i].group == Group.MAGIC && !fights.get(i).part.core)
+			{
+				runes |= rater.runes(use[i].loadout, Group.MAGIC)[i];
+			}
+		}
+		return RunePouch.slots(opt.pouch, Integer.bitCount(runes));
 	}
 
 	/** Total raid seconds from the seconds of each fight (time-shared rooms: the forms' damage adds up instead). */
@@ -882,7 +982,8 @@ public final class RaidPlanner
 	/** Raid seconds plus what the inventory slots are worth: lower is better. */
 	private double cost(Kit k)
 	{
-		return sum(fightTimes(k)) + opt.minSaving * carried(k);
+		Use[] use = assign(k);
+		return sum(times(use)) + opt.minSaving * (carried(k) + runeSlots(use));
 	}
 
 	/** The cost with a huge penalty for every item over the switch limit (only fixed gear can force that). */
@@ -1104,12 +1205,12 @@ public final class RaidPlanner
 	private double fullScore(Kit k)
 	{
 		Use[] use = assign(k);
-		double[] t = new double[use.length];
-		for (int i = 0; i < t.length; i++)
-		{
-			t[i] = use[i] == null ? Rater.CANT_KILL : use[i].times[i];
-		}
-		return sum(t) - specials(k, plain(use), along(k, true)).saved + opt.minSaving * (carried(k) + k.specs.size()) + 1e5 * excess(k);
+		return seconds(k, use) + opt.minSaving * (carried(k) + k.specs.size() + runeSlots(use)) + 1e5 * excess(k);
+	}
+
+	private double seconds(Kit k, Use[] use)
+	{
+		return sum(times(use)) - specials(k, plain(use), along(k, true)).saved;
 	}
 
 	/**
@@ -2028,13 +2129,16 @@ public final class RaidPlanner
 		return has && (n.contains("arrow") || n.contains("bolt"));
 	}
 
-	private RaidPlan finish(Kit k) throws InterruptedException
+	private RaidPlan finish(Kit kit) throws InterruptedException
 	{
 		RaidPlan plan = new RaidPlan();
-		double full = fullScore(k) - opt.minSaving * (carried(k) + k.specs.size());
+		// kits share their extras, and what is noted on them here is only about this plan
+		Kit k = kit.copy();
+		k.extras.replaceAll(e -> new RaidPlan.Extra(e.item, e.ammo, e.required));
 
 		// which setup each fight uses, worked out exactly
 		Use[] use = assign(k);
+		double full = seconds(k, use);
 		List<Callable<RaidPlan.Kill>> jobs = new ArrayList<>();
 		for (int i = 0; i < use.length; i++)
 		{
@@ -2087,11 +2191,12 @@ public final class RaidPlanner
 			}
 			Kit without = k.copy();
 			without.extras.remove(e);
-			e.saves = e.required ? 0 : fullScore(without) - opt.minSaving * (carried(without) + without.specs.size()) - full;
+			e.saves = e.required ? 0 : seconds(without, assign(without)) - full;
 			plan.extras.add(e);
 		}
 		pack(plan);
 		listSpecs(plan, k);
+		packRunes(plan);
 		plan.kills.forEach(this::findBetterOff);
 		Set<Spell.Book> books = booksUsed(plan);
 		plan.book = books.isEmpty() ? null : books.iterator().next();
@@ -2280,6 +2385,34 @@ public final class RaidPlanner
 		}
 	}
 
+	/** Packs the runes for the plan's spells: in the pouch, the most used ones first, and what doesn't fit next to it. */
+	private void packRunes(RaidPlan plan)
+	{
+		Map<Rune, Double> used = new EnumMap<>(Rune.class);
+		for (RaidPlan.Kill k : plan.kills)
+		{
+			if (!k.fight.part.core)
+			{
+				Rune.of(Rune.needed(k.loadout.spell, k.loadout)).forEach(r -> used.merge(r, k.seconds, Double::sum));
+			}
+		}
+		if (used.isEmpty())
+		{
+			return;
+		}
+		List<Rune> runes = new ArrayList<>(used.keySet());
+		runes.sort(Comparator.comparingDouble(r -> -used.get(r)));
+		plan.pouch = opt.pouch;
+		int fit = opt.pouch == null ? 0 : Math.min(opt.pouch.holds, runes.size());
+		plan.pouchRunes.addAll(runes.subList(0, fit));
+		plan.looseRunes.addAll(runes.subList(fit, runes.size()));
+		if (opt.pouch != null)
+		{
+			plan.inventory.add(opt.pouch.item);
+		}
+		plan.looseRunes.forEach(r -> plan.inventory.add(r.item()));
+	}
+
 	private static boolean noPenalty(Gear g)
 	{
 		Equip e = g.stats;
@@ -2395,7 +2528,7 @@ public final class RaidPlanner
 		RaidPlan plan = new RaidPlan();
 		PlayerSetup p = withBook(player, book);
 		Gear dart = loaded != null ? loaded : bestDart(carried);
-		Rater rater = new Rater(fights, player, book, provided);
+		Rater rater = new Rater(fights, player, book, opt.wrath, Collections.emptySet(), provided);
 		List<Future<RaidPlan.Kill>> jobs = new ArrayList<>();
 		for (int i = 0; i < fights.size(); i++)
 		{
@@ -2406,7 +2539,7 @@ public final class RaidPlanner
 				RaidPlan.Kill best = null;
 				for (Group g : f.part.styles)
 				{
-					Optimizer.Result r = bisSearch(carried, p, f, g, null, dart, provided);
+					Optimizer.Result r = bisSearch(carried, p, f, g, null, opt.wrath, dart, provided);
 					RaidPlan.Kill k = r == null ? null : rater.explain(r.loadout, g, fight);
 					if (k != null && (best == null || k.seconds < best.seconds))
 					{

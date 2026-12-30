@@ -377,4 +377,25 @@ public class PanelTest
 		plan[0].kills.forEach(k -> names.add(k.fight.room.name));
 		return names;
 	}
+
+	/** The override against wrath runes reaches the planner, is remembered, and goes with "Clear all overrides". */
+	@Test
+	public void wrathRunesCanBeRuledOut() throws Exception
+	{
+		String[] saved = {""};
+		ui(() ->
+		{
+			panel.initState("raid=COX\n", s -> saved[0] = s);
+			FakeGame.press(panel, "No wrath runes");
+			assertTrue(saved[0], saved[0].contains("nowrath"));
+			FakeGame.press(panel, "Find Raid Setup");
+			assertTrue(!asked.options.wrath);
+			panel.initState(saved[0], s -> saved[0] = s);
+			assertTrue(FakeGame.all(panel, javax.swing.JCheckBox.class, b -> "No wrath runes".equals(b.getText())).get(0).isSelected());
+			FakeGame.press(panel, "Clear all overrides");
+			assertTrue(saved[0], !saved[0].contains("nowrath"));
+			FakeGame.press(panel, "Find Raid Setup");
+			assertTrue(asked.options.wrath);
+		});
+	}
 }

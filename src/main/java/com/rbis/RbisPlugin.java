@@ -14,6 +14,7 @@ import com.rbis.calc.RaidPlan;
 import com.rbis.calc.RaidPlanner;
 import com.rbis.calc.RaidRoom;
 import com.rbis.calc.RaidType;
+import com.rbis.calc.RunePouch;
 import com.rbis.calc.Raids;
 import com.rbis.ui.RbisPanel;
 import java.awt.Color;
@@ -524,12 +525,16 @@ public class RbisPlugin extends Plugin
 			scale.coxChallengeMode = q.raid == RaidType.COX_CM;
 			scale.partyMaxCombat = client.getLocalPlayer() == null ? 126 : client.getLocalPlayer().getCombatLevel();
 			scale.partyMaxHp = client.getRealSkillLevel(Skill.HITPOINTS);
+			Set<Integer> have = new HashSet<>(bankIds);
+			have.addAll(carriedIds());
+			q.options.pouch = RunePouch.among(have);
+			List<Gear> runes = RunePouch.items(carriedIds());
 			Spell.Book current = book(client.getVarbitValue(VarbitID.SPELLBOOK));
 			if (q.raid == RaidType.TOA)
 			{
 				assumed.add(q.invocation + " invocation, path level " + q.pathLevel);
 			}
-			executor.execute(() -> work(q, owned, carried, player, scale, current, bankKnown, String.join(", ", assumed)));
+			executor.execute(() -> work(q, owned, carried, runes, player, scale, current, bankKnown, String.join(", ", assumed)));
 		});
 	}
 
@@ -538,7 +543,7 @@ public class RbisPlugin extends Plugin
 		return varbit == 0 ? Spell.Book.STANDARD : varbit == 1 ? Spell.Book.ANCIENT : varbit == 3 ? Spell.Book.ARCEUUS : null;
 	}
 
-	private void work(RaidRequest q, List<Gear> owned, List<Gear> carried, PlayerSetup player, Target.Raid scale, Spell.Book current,
+	private void work(RaidRequest q, List<Gear> owned, List<Gear> carried, List<Gear> runes, PlayerSetup player, Target.Raid scale, Spell.Book current,
 		boolean bankKnown, String assumes)
 	{
 		try
@@ -571,7 +576,9 @@ public class RbisPlugin extends Plugin
 				return;
 			}
 			String note = bankKnown ? "" : "Your bank isn't loaded: only worn and carried gear was used. Open your bank to include it.";
-			SwingUtilities.invokeLater(() -> panel.show(q, plan, now, carried, darts, assumes, note));
+			List<Gear> along = new ArrayList<>(carried);
+			along.addAll(runes);
+			SwingUtilities.invokeLater(() -> panel.show(q, plan, now, along, darts, assumes, note));
 		}
 		catch (InterruptedException e)
 		{
