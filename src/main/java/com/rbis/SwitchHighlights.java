@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Decides which items to outline: the switches of the room whose monsters are nearby, else of the monster open in the
+ * Decides which items to outline: the switches of the room you're in, else of the monster open in the
  * panel (to check your gear at the bank). Client thread only.
  */
 class SwitchHighlights
@@ -20,6 +20,7 @@ class SwitchHighlights
 	private RaidPlan.Kill open;
 	private RaidPlan.Kill near;
 	private int unseen;
+	private int room;
 	private Map<String, Set<Group>> items = Collections.emptyMap();
 	private Set<String> specs = Collections.emptySet();
 
@@ -35,9 +36,18 @@ class SwitchHighlights
 		refresh();
 	}
 
-	/** @param npcs names of the monsters around, nearest first */
-	void tick(List<String> npcs)
+	/**
+	 * @param room the room you're in (see {@link Rooms#room})
+	 * @param npcs names of the monsters in it, nearest first
+	 */
+	void tick(int room, List<String> npcs)
 	{
+		if (room != this.room)
+		{
+			// through the door: the last room's gear doesn't linger
+			this.room = room;
+			unseen = LINGER;
+		}
 		if (plan == null)
 		{
 			return;

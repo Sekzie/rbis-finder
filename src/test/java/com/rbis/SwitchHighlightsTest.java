@@ -27,6 +27,7 @@ import java.util.TreeSet;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import net.runelite.api.widgets.WidgetItem;
+import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayManager;
 import net.runelite.client.ui.overlay.WidgetItemOverlay;
@@ -72,12 +73,12 @@ public class SwitchHighlightsTest
 		RaidPlan.Kill claw = plan.kill("Great Olm", "Olm left claw (melee)");
 		SwitchHighlights h = shown(vanguard);
 		assertEquals(plan.switches(vanguard), h.items());
-		h.tick(Arrays.asList("Somebody", "Great Olm (Left claw)"));
+		h.tick(0, Arrays.asList("Somebody", "Great Olm (Left claw)"));
 		assertEquals(plan.switches(claw), h.items());
 		assertEquals(EnumSet.of(Group.MELEE), h.items().get(claw.loadout.weapon().name()));
 		// a room done in one style has all of its gear outlined in that style
 		RaidPlan.Kill guardian = plan.kill("Guardians", "Guardian");
-		h.tick(Collections.singletonList("Guardian"));
+		h.tick(0, Collections.singletonList("Guardian"));
 		for (int s = 0; s < Slots.COUNT; s++)
 		{
 			if (guardian.loadout.get(s) != null && s != Slots.AMMO)
@@ -93,7 +94,7 @@ public class SwitchHighlightsTest
 		for (RaidPlan.Kill k : plan.kills)
 		{
 			SwitchHighlights h = shown(null);
-			h.tick(Collections.singletonList(k.fight.part.monster.n));
+			h.tick(0, Collections.singletonList(k.fight.part.monster.n));
 			assertEquals(k.fight.part.name, plan.switches(k), h.items());
 		}
 	}
@@ -133,15 +134,15 @@ public class SwitchHighlightsTest
 	{
 		SwitchHighlights h = shown(null);
 		assertTrue(h.items().isEmpty());
-		h.tick(Collections.singletonList("Great Olm"));
+		h.tick(0, Collections.singletonList("Great Olm"));
 		for (int i = 0; i < SwitchHighlights.LINGER; i++)
 		{
-			h.tick(Collections.emptyList());
+			h.tick(0, Collections.emptyList());
 			assertFalse(h.items().isEmpty());
 		}
-		h.tick(Collections.emptyList());
+		h.tick(0, Collections.emptyList());
 		assertTrue(h.items().isEmpty());
-		h.tick(Collections.singletonList("Great Olm"));
+		h.tick(0, Collections.singletonList("Great Olm"));
 		h.show(null, null);
 		assertTrue("no answer on show", h.items().isEmpty());
 	}
@@ -211,7 +212,7 @@ public class SwitchHighlightsTest
 		SwitchHighlights h = new SwitchHighlights();
 		h.show(p, null);
 		assertTrue(h.specs().isEmpty());
-		h.tick(Collections.singletonList("Tekton"));
+		h.tick(0, Collections.singletonList("Tekton"));
 		assertTrue(h.specs().contains("Dragon warhammer"));
 		BufferedImage item = new BufferedImage(36, 32, BufferedImage.TYPE_INT_ARGB);
 		item.setRGB(18, 16, -1);
@@ -253,5 +254,44 @@ public class SwitchHighlightsTest
 			}
 		};
 		assertTrue(((Comparator<Overlay>) f.get(null)).compare(tags, ours) < 0);
+	}
+
+	/** Guardians right beside Vasa: only the room you're standing in counts, and going through the door switches at once. */
+	@Test
+	public void theRoomNextDoorDoesNotCount()
+	{
+		// where RuneLite's InstanceTemplates has these rooms copied from
+		WorldPoint guardians = new WorldPoint(3264 + 31, 5248 + 16, 2);
+		WorldPoint vasa = new WorldPoint(3264, 5280 + 16, 0);
+		WorldPoint tekton = new WorldPoint(3264, 5280 + 16, 1);
+		WorldPoint olm = new WorldPoint(3232, 5738, 0);
+		assertFalse(Rooms.here(guardians, vasa, 3));
+		assertFalse(Rooms.here(vasa, tekton, 3));
+		assertTrue("anywhere in the same room", Rooms.here(guardians, new WorldPoint(3264, 5248, 2), 31));
+		assertTrue(Rooms.here(olm, olm, Rooms.NEAR));
+		assertFalse(Rooms.here(olm, olm, Rooms.NEAR + 1));
+		int[][] bases = {{5248, 0}, {5280, 0}, {5312, 0}, {5344, 0}, {5312, 1}, {5248, 1}, {5280, 1}, {5344, 1}, {5248, 2}, {5280, 2}};
+		Set<Integer> rooms = new TreeSet<>();
+		for (int[] base : bases)
+		{
+			for (int x = 0; x < 3; x++)
+			{
+				int room = Rooms.room(new WorldPoint(3264 + 32 * x, base[0], base[1]));
+				assertEquals(room, Rooms.room(new WorldPoint(3264 + 32 * x + 31, base[0] + 31, base[1])));
+				rooms.add(room);
+			}
+		}
+		assertEquals("each its own room", 30, rooms.size());
+		assertFalse(rooms.contains(0));
+
+		SwitchHighlights h = shown(null);
+		h.tick(Rooms.room(vasa), Collections.singletonList("Vasa Nistirio"));
+		assertEquals(plan.switches(plan.kill("Vasa Nistirio", "Vasa Nistirio")), h.items());
+		h.tick(Rooms.room(vasa), Collections.emptyList());
+		assertFalse("still in the room", h.items().isEmpty());
+		h.tick(Rooms.room(guardians), Collections.emptyList());
+		assertTrue("next door, before its monsters are in sight", h.items().isEmpty());
+		h.tick(Rooms.room(guardians), Collections.singletonList("Guardian"));
+		assertEquals(plan.switches(plan.kill("Guardians", "Guardian")), h.items());
 	}
 }

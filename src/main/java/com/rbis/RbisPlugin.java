@@ -99,8 +99,6 @@ public class RbisPlugin extends Plugin
 	/** BIS Finder keeps the same list, updated whenever the bank is opened with it running. */
 	private static final String BIS_FINDER_GROUP = "bisfinder";
 	private static final String BANK_TAG = "rbis";
-	/** How close a monster has to be to outline its room's switches, in tiles. */
-	private static final int NEAR = 20;
 	/** Item params holding wear requirements: (skill, level) pairs. */
 	private static final int[][] REQ_PARAMS = {{434, 436}, {435, 437}};
 	/** Slot names in the bundled data, by RuneLite's equipment slot number. */
@@ -255,8 +253,10 @@ public class RbisPlugin extends Plugin
 		{
 			return;
 		}
-		highlights.tick(client.getTopLevelWorldView().npcs().stream()
-			.filter(n -> n.getName() != null && n.getWorldArea().distanceTo(me) <= NEAR)
+		WorldPoint at = WorldPoint.fromLocalInstance(client, client.getLocalPlayer().getLocalLocation());
+		highlights.tick(Rooms.room(at), client.getTopLevelWorldView().npcs().stream()
+			.filter(n -> n.getName() != null
+				&& Rooms.here(at, WorldPoint.fromLocalInstance(client, n.getLocalLocation()), n.getWorldArea().distanceTo(me)))
 			.sorted(Comparator.comparingInt(n -> n.getWorldArea().distanceTo(me)))
 			.map(NPC::getName).collect(Collectors.toList()));
 	}
