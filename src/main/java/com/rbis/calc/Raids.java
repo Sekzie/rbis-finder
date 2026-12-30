@@ -150,18 +150,19 @@ public final class Raids
 		{
 			// three downs, swapping prayer after each one: missiles, magic, missiles
 			Monster active = monster(11753, "Active");
-			wardens.add(new RaidPart("Warden P2 (praying missiles)", active, 2, MAGIC).downs());
-			wardens.add(new RaidPart("Warden P2 (praying magic)", active, 1, RANGED).downs());
+			wardens.add(new RaidPart("Elidinis P2 (praying missiles)", active, 2, MAGIC).downs());
+			wardens.add(new RaidPart("Elidinis P2 (praying magic)", active, 1, RANGED).downs());
 		}
 		else
 		{
-			wardens.add(new RaidPart("Warden P2 (praying magic)", monster(11756, "Active"), 3, RANGED).downs());
+			wardens.add(new RaidPart("Tumeken P2 (praying magic)", monster(11756, "Active"), 3, RANGED).downs());
 		}
-		wardens.add(new RaidPart("Warden's core", monster(elidinis ? 11755 : 11758, "Core-ejected"), 0.2));
+		wardens.add(new RaidPart(elidinis ? "Elidinis' core" : "Tumeken's core", monster(elidinis ? 11755 : 11758, "Core-ejected"), 0.2));
 		// the other Warden comes back for the last phase, without protection prayers
 		int last = elidinis ? 11762 : 11761;
-		wardens.add(new RaidPart("Warden P3", monster(last, "Damaged"), 0.74).boss());
-		wardens.add(new RaidPart("Warden P3 (enraged)", monster(last, "Enraged"), 0.25));
+		String lastName = elidinis ? "Tumeken P3" : "Elidinis P3";
+		wardens.add(new RaidPart(lastName, monster(last, "Damaged"), 0.74).boss());
+		wardens.add(new RaidPart(lastName + " (enraged)", monster(last, "Enraged"), 0.25));
 		r.add(new RaidRoom("The Wardens", "Obelisk, then the phase 2 Warden, timed as three downs (it can take two). " + (elidinis
 			? "Elidinis' Warden always blocks melee and swaps between blocking ranged and magic after each down: start with magic, then ranged, and so on. "
 			: "Tumeken's Warden blocks melee and magic: use ranged. ")

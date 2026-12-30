@@ -281,16 +281,17 @@ public class RaidPlannerTest
 			double downs = 0;
 			for (RaidPlan.Kill k : p.kills)
 			{
-				if (k.fight.part.name.startsWith("Warden P2"))
+				if (k.fight.part.name.startsWith(w + " P2"))
 				{
 					downs += k.fight.part.count;
 					assertEquals(k.fight.part.name.contains("missiles") ? Group.MAGIC : Group.RANGED, k.group);
 				}
 			}
 			assertEquals(3, downs, 0);
-			assertEquals(w == P2Warden.ELIDINIS, p.kill("The Wardens", "Warden P2 (praying missiles)") != null);
+			assertEquals(w == P2Warden.ELIDINIS, p.kill("The Wardens", "Elidinis P2 (praying missiles)") != null);
 			// the other one is fought in phase 3
-			assertTrue(p.kill("The Wardens", "Warden P3").fight.part.monster.n.startsWith(w == P2Warden.ELIDINIS ? "Tumeken" : "Elidinis"));
+			P2Warden other = w == P2Warden.ELIDINIS ? P2Warden.TUMEKEN : P2Warden.ELIDINIS;
+			assertTrue(p.kill("The Wardens", other + " P3").fight.part.monster.n.startsWith(other.toString()));
 		}
 	}
 
@@ -306,6 +307,6 @@ public class RaidPlannerTest
 
 		RaidPlan worse = RaidPlanner.evaluate(TestGear.gear("Osmumten's fang", "Barrows gloves"), TestGear.player(), fights, null, null,
 			TestGear.provided(), POOL);
-		assertTrue(worse.impossible.stream().anyMatch(f -> f.part.name.startsWith("Warden P2")));
+		assertTrue(worse.impossible.stream().anyMatch(f -> f.part.name.startsWith("Elidinis P2")));
 	}
 }

@@ -300,7 +300,7 @@ public class PanelTest
 		ui(() ->
 		{
 			panel.initState("raid=TOA\n", s -> { });
-			assertEquals(2, FakeGame.all(panel, JLabel.class, l -> l.getText() != null && l.getText().matches(". Warden P2 \\(praying \\w+\\)")).size());
+			assertEquals(2, FakeGame.all(panel, JLabel.class, l -> l.getText() != null && l.getText().matches(". Elidinis P2 \\(praying \\w+\\)")).size());
 			assertEquals(1, FakeGame.all(panel, JLabel.class, l -> l.getText() != null && l.getText().endsWith("Akkha's Shadow x4")).size());
 		});
 	}
