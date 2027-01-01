@@ -660,7 +660,7 @@ final class Specials
 	private Map<String, State> roll(Map<String, State> states, Option o, int fight, double[] dealt, Action a)
 	{
 		boolean tekton = fights.get(fight).target.name.startsWith("Tekton");
-		int team = (int) Math.max(1, Math.min(MAX_ROLLS, Math.round(fights.get(fight).part.count / fights.get(fight).share)));
+		int team = (int) Math.max(1, Math.min(MAX_ROLLS, fights.get(fight).party));
 		double damage = 0;
 		double ticks = 0;
 		for (int n = 0; n < team; n++)

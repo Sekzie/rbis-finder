@@ -91,6 +91,53 @@ public class RaidPlannerTest
 		}
 	}
 
+	/** BIS Finder's data gives some phases only their part of the health bar: RBIS's own shares must not shrink them again. */
+	@Test
+	public void sharesAreOfTheFullHealthBar() throws Exception
+	{
+		for (RaidType t : RaidType.values())
+		{
+			for (int party = t.minParty; party <= Math.min(8, t.maxParty); party++)
+			{
+				for (Fight f : TestGear.fights(t, party))
+				{
+					double full = (double) f.target.fullHp * f.part.count / party;
+					assertEquals(t + " " + party + " " + f.part.name, full, f.target.hp * f.share, full / 1000);
+				}
+			}
+		}
+		// OSRS Wiki: Zebak is enraged for his last quarter
+		List<Fight> toa = TestGear.fights(RaidType.TOA, 1);
+		assertEquals(0.75, bars(toa, "Zebak"), 1e-3);
+		assertEquals(0.25, bars(toa, "Zebak (enraged)"), 1e-3);
+		// the last Warden enrages at 5% and heals 20%; each of the four skull sets takes 5.3% off before that
+		assertEquals(0.95 - 4 * 0.053, bars(toa, "Tumeken P3"), 0.005);
+		assertEquals(0.05 + 0.2, bars(toa, "Tumeken P3 (enraged)"), 1e-3);
+		// Akkha gets a fifth back for his final stand, and the core passes five times the damage on to the Warden
+		assertEquals(0.2, bars(toa, "Akkha (final stand)"), 1e-3);
+		assertEquals(1 / 5.0, bars(toa, "Elidinis' core"), 1e-3);
+		// hard mode Verzik heals 30% once, at 5%
+		assertEquals(1.3, bars(TestGear.fights(RaidType.TOB_HARD, 1), "Verzik P3"), 1e-3);
+		assertEquals(1, bars(TestGear.fights(RaidType.TOB, 1), "Verzik P3"), 1e-3);
+
+		// and the time is for that much damage
+		for (RaidPlan.Kill k : plan(mid(), toa, plain()).kills)
+		{
+			if (k.fight.part.name.startsWith("Zebak") || k.fight.part.name.startsWith("Tumeken P3"))
+			{
+				double expected = k.fight.target.fullHp * k.fight.part.count / k.eval.dps;
+				assertEquals(k.fight.part.name, expected, k.seconds, expected * 0.1);
+			}
+		}
+	}
+
+	/** How many full health bars of a part one player deals with. */
+	private static double bars(List<Fight> fights, String name)
+	{
+		Fight f = fights.stream().filter(x -> x.part.name.equals(name)).findFirst().orElseThrow(AssertionError::new);
+		return f.target.hp * f.share / f.target.fullHp;
+	}
+
 	@Test
 	public void vasiliasScalesWithTheTeam()
 	{

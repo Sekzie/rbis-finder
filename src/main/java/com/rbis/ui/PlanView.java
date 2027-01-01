@@ -345,7 +345,7 @@ class PlanView
 	private static String health(RaidRequest q, RaidPlan p, RaidPlan.Kill k)
 	{
 		RaidPart part = k.fight.part;
-		String hp = k.fight.target.hp + " hp";
+		String hp = k.fight.target.fullHp + " hp";
 		String share = q.party > 1 ? ", with your team of " + q.party : "";
 		if (k.fight.room.timeShared)
 		{
@@ -358,10 +358,11 @@ class PlanView
 		}
 		if (part.core && !p.downs.isEmpty())
 		{
-			return "It takes your team " + Math.round(k.fight.target.hp * part.count) + " damage to destroy it. It's open for " + Ui.time(k.seconds) + " over " + p.downs.size()
+			return "It takes your team " + Math.round(k.fight.target.fullHp * part.count) + " damage to destroy it. It's open for " + Ui.time(k.seconds) + " over " + p.downs.size()
 				+ (p.downs.size() > 1 ? " downs" : " down") + share;
 		}
-		return hp + (part.count > 1 ? " each, " + (int) part.count + " of them: " + Ui.time(k.seconds) + " in all"
+		return hp + (part.several() ? " each, " + (int) part.count + " of them: " + Ui.time(k.seconds) + " in all"
+			: part.count > 1 ? " and " + Math.round(part.count * 100 - 100) + "% healed back: " + Ui.time(k.seconds)
 			: part.count < 1 ? ", " + Math.round(part.count * 100) + "% of it here: " + Ui.time(k.seconds) : ": " + Ui.time(k.seconds)) + share;
 	}
 

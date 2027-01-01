@@ -10,7 +10,7 @@ public final class RaidPart
 {
 	public final String name;
 	public final Monster monster;
-	/** How many full health bars of it the team goes through (0.25 = a quarter of one). */
+	/** How many full health bars of it the team goes through (0.25 = a quarter of one, 1.3 = one that heals 30%). */
 	public final double count;
 	/** Styles that can be used on it; prayers, forms and reach rule the others out. */
 	public final Set<Group> styles;
@@ -37,6 +37,12 @@ public final class RaidPart
 		this.monster = monster;
 		this.count = count;
 		this.styles = styles.length == 0 ? EnumSet.allOf(Group.class) : EnumSet.of(styles[0], styles);
+	}
+
+	/** Whether there are several of it, rather than one that heals part of its health back. */
+	public boolean several()
+	{
+		return count >= 2;
 	}
 
 	RaidPart provided(String weapon)

@@ -108,12 +108,14 @@ public final class Raids
 			new RaidPart("Xarpus", entry ? monster(10768, "Entry mode") : hard ? monster(10772, "Hard mode") : monster(8340, "Normal mode"), 1).boss()));
 		String mode = entry ? "Entry mode" : hard ? "Hard mode" : "Normal mode";
 		int[] ids = entry ? new int[]{10830, 10833, 10835} : hard ? new int[]{10847, 10850, 10852} : new int[]{8369, 8372, 8374};
-		r.add(new RaidRoom("Verzik Vitur", "Phase 1 uses the Dawnbringer the raid gives you . Phase 2 adds four Matomenos.", false,
+		r.add(new RaidRoom("Verzik Vitur", "Phase 1 uses the Dawnbringer the raid gives you. Phase 2 adds four Matomenos."
+			+ (hard ? " Phase 3 counts the 30% she heals once at 5%." : ""), false,
 			new RaidPart("Verzik P1 (Dawnbringer)", monster(ids[0], mode + ", Phase 1"), 1, MAGIC).provided("Dawnbringer").boss(),
 			new RaidPart("Verzik P2", monster(ids[1], mode + ", Phase 2"), 1).boss(),
 			new RaidPart("Matomenos (Verzik)", entry ? monster(10820, "Entry Mode Maiden") : hard ? monster(10862, "Hard Mode Verzik")
 				: monster(8385, "Normal Mode Verzik"), 4),
-			new RaidPart("Verzik P3", monster(ids[2], mode + ", Phase 3"), 1).boss()));
+			// in hard mode she heals 30% of her health once, at 5%
+			new RaidPart("Verzik P3", monster(ids[2], mode + ", Phase 3"), hard ? 1.3 : 1).boss()));
 		return r;
 	}
 
@@ -161,7 +163,8 @@ public final class Raids
 			wardens.add(new RaidPart("Tumeken P2 (praying magic)", monster(11756, "Active"), 3, RANGED).downs());
 		}
 		wardens.add(new RaidPart(elidinis ? "Elidinis' core" : "Tumeken's core", monster(elidinis ? 11755 : 11758, "Core-ejected"), 0.2).core());
-		// the other Warden comes back for the last phase, without protection prayers
+		// The other Warden comes back for the last phase, without protection prayers. It enrages at 5%, which heals 20%.
+		// Before that, each of the four skull sets takes about 5.3% off it, which leaves 74% for you.
 		int last = elidinis ? 11762 : 11761;
 		String lastName = elidinis ? "Tumeken P3" : "Elidinis P3";
 		wardens.add(new RaidPart(lastName, monster(last, "Damaged"), 0.74).boss());
